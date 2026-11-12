@@ -4,20 +4,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-data class UnifiedEvent(
-    val id: String,
-    val type: EventType,
-    val subjectName: String,
-    val subjectCode: String,
-    val startTime: String,
-    val endTime: String,
-    val dateOrDay: String,
-    val originalSubject: Subject,
-    val originalEntry: Any
-) {
-    enum class EventType { CLASS, CT, EXAM }
-}
-
 object TimeUtils {
 
     /**
@@ -85,37 +71,5 @@ object TimeUtils {
         val time = getMinutesOfDay(timeStr) ?: return false
         val now = currentTime.get(Calendar.HOUR_OF_DAY) * 60 + currentTime.get(Calendar.MINUTE)
         return now >= time
-    }
-
-    fun doEventsOverlap(e1: UnifiedEvent, e2: UnifiedEvent): Boolean {
-        val s1 = getMinutesOfDay(e1.startTime) ?: return false
-        val end1 = getMinutesOfDay(e1.endTime) ?: return false
-        val s2 = getMinutesOfDay(e2.startTime) ?: return false
-        val end2 = getMinutesOfDay(e2.endTime) ?: return false
-        return s1 < end2 && s2 < end1
-    }
-
-    fun findConflictingEventClusters(events: List<UnifiedEvent>): List<List<UnifiedEvent>> {
-        if (events.size < 2) return emptyList()
-        val clusters = mutableListOf<MutableList<UnifiedEvent>>()
-        for (event in events) {
-            val matchingCluster = clusters.find { cluster ->
-                cluster.any { doEventsOverlap(it, event) }
-            }
-            if (matchingCluster != null) {
-                if (matchingCluster.none { it.id == event.id }) {
-                    matchingCluster.add(event)
-                }
-            } else {
-                val overlappingOthers =
-                    events.filter { it.id != event.id && doEventsOverlap(it, event) }
-                if (overlappingOthers.isNotEmpty()) {
-                    val newCluster = mutableListOf(event)
-                    newCluster.addAll(overlappingOthers)
-                    clusters.add(newCluster)
-                }
-            }
-        }
-        return clusters.map { cluster -> cluster.distinctBy { it.id } }.filter { it.size >= 2 }
     }
 }

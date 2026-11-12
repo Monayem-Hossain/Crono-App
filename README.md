@@ -8,10 +8,7 @@
 [![Room Database](https://img.shields.io/badge/Storage-Room%202.8.5-red.svg?style=flat-square)](https://developer.android.com/training/data-storage/room)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
-**Crono** is a modern, native Android application designed to help students seamlessly manage their
-academic routines, weekly class schedules, upcoming exams, and class tests (CTs). Built using
-**Jetpack Compose**, **Material 3**, **Room Database**, and **WorkManager**, Crono ensures students
-stay organized and never miss a class or exam.
+**Crono** is a modern, native Android application designed to help students seamlessly manage their academic routines, weekly class schedules, upcoming exams, and class tests (CTs). Built using **Jetpack Compose**, **Material 3**, **Room Database**, and **WorkManager**, Crono ensures students stay organized and never miss a class or exam.
 
 ---
 
@@ -33,14 +30,9 @@ stay organized and never miss a class or exam.
     - High-priority system notifications for upcoming class tests on test day.
     - Interactive confirmation notifications post-test to update test status.
 
-- ⚠️ **Time Conflict Detection**:
-    - Configurable schedule conflict preferences.
-    - Highlights overlapping class schedules and conflicting time slots in real time.
-
 - 🎨 **Dynamic UI & Font Customization**:
     - Built with **Material 3** dynamic themes and custom color palettes.
     - Dynamic font scaling controls via `FontSettingsManager`.
-    - Android 12+ SplashScreen API integration (`SplashActivity`).
 
 ---
 
@@ -54,8 +46,7 @@ stay organized and never miss a class or exam.
 
 ## 🛠️ Architecture & Tech Stack
 
-Crono follows modern Android development practices and the **MVVM (Model-View-ViewModel)**
-architectural pattern with Kotlin Coroutines and Flow for reactive data streams.
+Crono follows modern Android development practices and the **MVVM (Model-View-ViewModel)** architectural pattern with Kotlin Coroutines and Flow for reactive data streams.
 
 ```mermaid
 graph TD
@@ -69,13 +60,9 @@ graph TD
 ### Core Technologies
 
 - **Language**: [Kotlin](https://kotlinlang.org/) (2.2.10)
-- **UI
-  Framework**: [Jetpack Compose](https://developer.android.com/jetpack/compose) + [Material 3](https://m3.material.io/)
-- **Database**: [Room Database](https://developer.android.com/training/data-storage/room) (2.8.5)
-  with [KSP](https://kotlinlang.org/docs/ksp-overview.html) (2.3.6)
-- **Background
-  Tasks**: [Android WorkManager](https://developer.android.com/topic/libraries/architecture/workmanager)
-  (2.9.0)
+- **UI Framework**: [Jetpack Compose](https://developer.android.com/jetpack/compose) + [Material 3](https://m3.material.io/)
+- **Database**: [Room Database](https://developer.android.com/training/data-storage/room) (2.8.5) with [KSP](https://kotlinlang.org/docs/ksp-overview.html) (2.3.6)
+- **Background Tasks**: [Android WorkManager](https://developer.android.com/topic/libraries/architecture/workmanager) (2.9.0)
 - **Asynchronous Flow**: Kotlin Coroutines & `StateFlow`
 - **Build System**: Gradle (AGP 9.4.1) using Kotlin DSL & Version Catalogs (`libs.versions.toml`)
 
@@ -88,7 +75,6 @@ com.monayem.crono
 ├── CronoApp.kt                   # Application subclass initializing background workers
 ├── MainActivity.kt               # Main dashboard displaying weekly schedule & reminders
 ├── SecondActivity.kt             # Management hub for courses, schedules, exams & CTs
-├── SplashActivity.kt             # Splash screen entry activity
 ├── CTWorker.kt                   # WorkManager CoroutineWorker for periodic CT checks
 ├── CTNotificationManager.kt      # Channel and notification builder for CT alerts
 │
@@ -100,7 +86,6 @@ com.monayem.crono
 │   ├── ClassTestEntry.kt         # Class Test Entity
 │   ├── ExamEntry.kt              # Exam Entry Entity
 │   ├── ScheduleRelations.kt      # Relation data classes (1-to-many)
-│   ├── ConflictPreferenceManager.kt # Preferences for schedule conflict rules
 │   └── TimeUtils.kt              # Utility methods for date/time parsing & validation
 │
 └── ui/                           # UI Layer (Jetpack Compose)
@@ -173,8 +158,7 @@ Run instrumented UI tests on an attached device or emulator:
 
 Crono requests the following Android permissions:
 
-- `POST_NOTIFICATIONS` (Android 13+ / API 33+): Required for sending class test reminders and status
-  confirmation notifications.
+- `POST_NOTIFICATIONS` (Android 13+ / API 33+): Required for sending class test reminders and status confirmation notifications.
 
 ---
 

@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -41,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -67,12 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monayem.crono.data.AppDatabase
 import com.monayem.crono.data.ClassTestEntry
-import com.monayem.crono.data.ConflictPreferenceManager
 import com.monayem.crono.data.ExamEntry
 import com.monayem.crono.data.ScheduleEntry
 import com.monayem.crono.data.Subject
 import com.monayem.crono.data.TimeUtils
-import com.monayem.crono.data.UnifiedEvent
 import com.monayem.crono.ui.schedule.ScheduleViewModel
 import com.monayem.crono.ui.schedule.ScheduleViewModelFactory
 import com.monayem.crono.ui.theme.CronoTheme
@@ -139,19 +134,6 @@ fun MainScreen(
     var showCTConfirmation by remember { mutableStateOf<Pair<Subject, ClassTestEntry>?>(null) }
     var showAllCTsDialog by remember { mutableStateOf(showAllCTsInitial.value) }
 
-    var dismissedClusterIds by remember {
-        mutableStateOf(ConflictPreferenceManager.getSavedDismissedSet(context))
-    }
-    var resolvedClusterSelections by remember {
-        mutableStateOf(ConflictPreferenceManager.getSavedSelectionsMap(context))
-    }
-    var activeConflictDialogCluster by remember { mutableStateOf<List<UnifiedEvent>?>(null) }
-    var postSelectionNotice by remember {
-        mutableStateOf<Pair<UnifiedEvent, List<UnifiedEvent>>?>(
-            null
-        )
-    }
-
     LaunchedEffect(Unit) {
         while (true) {
             delay(10000)
@@ -160,241 +142,6 @@ fun MainScreen(
     }
 
     val todayDateStr = SimpleDateFormat("dd-MM-yyyy", Locale.US).format(currentTime.time)
-
-    val todayEvents = remember(scheduleByDay, classTests, exams, currentTime) {
-        val currentDayName =
-            SimpleDateFormat("EEEE", Locale.US).format(currentTime.time).uppercase()
-        val list = mutableListOf<UnifiedEvent>()
-
-        scheduleByDay[currentDayName]?.forEach { (_, subject, entry) ->
-            list.add(
-                UnifiedEvent(
-                    id = "CLASS_${entry.id}",
-                    type = UnifiedEvent.EventType.CLASS,
-                    subjectName = subject.name,
-                    subjectCode = subject.code,
-                    startTime = entry.startTime,
-                    endTime = entry.endTime,
-                    dateOrDay = currentDayName,
-                    originalSubject = subject,
-                    originalEntry = entry
-                )
-            )
-        }
-
-        classTests.filter { it.second.date == todayDateStr }.forEach { (subject, ct) ->
-            val displayStart = if (ct.startTime.isNotBlank()) ct.startTime else {
-                val entry = allScheduleEntries.find {
-                    it.subjectId == subject.id && it.dayOfWeek.equals(
-                        currentDayName,
-                        ignoreCase = true
-                    )
-                }
-                entry?.startTime ?: "09:00"
-            }
-            val displayEnd = if (ct.endTime.isNotBlank()) ct.endTime else {
-                val entry = allScheduleEntries.find {
-                    it.subjectId == subject.id && it.dayOfWeek.equals(
-                        currentDayName,
-                        ignoreCase = true
-                    )
-                }
-                entry?.endTime ?: "10:00"
-            }
-            list.add(
-                UnifiedEvent(
-                    id = "CT_${ct.id}",
-                    type = UnifiedEvent.EventType.CT,
-                    subjectName = subject.name,
-                    subjectCode = subject.code,
-                    startTime = displayStart,
-                    endTime = displayEnd,
-                    dateOrDay = todayDateStr,
-                    originalSubject = subject,
-                    originalEntry = ct
-                )
-            )
-        }
-
-        exams.filter { it.second.date == todayDateStr }.forEach { (subject, exam) ->
-            list.add(
-                UnifiedEvent(
-                    id = "EXAM_${exam.id}",
-                    type = UnifiedEvent.EventType.EXAM,
-                    subjectName = subject.name,
-                    subjectCode = subject.code,
-                    startTime = exam.startTime,
-                    endTime = exam.endTime,
-                    dateOrDay = todayDateStr,
-                    originalSubject = subject,
-                    originalEntry = exam
-                )
-            )
-        }
-
-        list
-    }
-
-    val nowMinutes = remember(currentTime) {
-        currentTime.get(Calendar.HOUR_OF_DAY) * 60 + currentTime.get(Calendar.MINUTE)
-    }
-
-    val activeConflictClusters = remember(todayEvents, nowMinutes) {
-        val allClusters = TimeUtils.findConflictingEventClusters(todayEvents)
-
-        allClusters.mapNotNull { cluster ->
-            val remainingActive = cluster.filter { event ->
-                val endMin = TimeUtils.getMinutesOfDay(event.endTime) ?: 0
-                nowMinutes < endMin
-            }
-
-            if (remainingActive.isEmpty()) {
-                null
-            } else {
-                val minStartMin =
-                    remainingActive.mapNotNull { TimeUtils.getMinutesOfDay(it.startTime) }
-                        .minOrNull() ?: 0
-                val diffMin = minStartMin - nowMinutes
-                if (diffMin <= 60) remainingActive else null
-            }
-        }.filter { it.isNotEmpty() }
-    }
-
-    LaunchedEffect(
-        activeConflictClusters,
-        nowMinutes,
-        dismissedClusterIds,
-        resolvedClusterSelections
-    ) {
-        for (cluster in activeConflictClusters) {
-            val fullClusterId =
-                "${todayDateStr}_" + cluster.map { it.id }.sorted().joinToString("_")
-
-            if (cluster.size == 1) {
-                val singleActiveEvent = cluster.first()
-                if (resolvedClusterSelections[fullClusterId] != singleActiveEvent.id) {
-                    ConflictPreferenceManager.saveResolvedChoice(
-                        context,
-                        fullClusterId,
-                        singleActiveEvent.id
-                    )
-                    resolvedClusterSelections =
-                        resolvedClusterSelections + (fullClusterId to singleActiveEvent.id)
-                }
-            } else if (cluster.size >= 2) {
-                val isResolved = resolvedClusterSelections.containsKey(fullClusterId)
-                val isDismissed = dismissedClusterIds.contains(fullClusterId)
-
-                if (!isResolved && !isDismissed && activeConflictDialogCluster == null && postSelectionNotice == null) {
-                    activeConflictDialogCluster = cluster
-                }
-            }
-        }
-    }
-
-    val dismissedConflictCluster =
-        remember(activeConflictClusters, dismissedClusterIds, resolvedClusterSelections) {
-            activeConflictClusters.find { cluster ->
-                if (cluster.size < 2) return@find false
-                val clusterId =
-                    "${todayDateStr}_" + cluster.map { it.id }.sorted().joinToString("_")
-                dismissedClusterIds.contains(clusterId) && !resolvedClusterSelections.containsKey(
-                    clusterId
-                )
-            }
-        }
-
-    var activeFollowUpCluster by remember {
-        mutableStateOf<Triple<String, UnifiedEvent, List<UnifiedEvent>>?>(
-            null
-        )
-    }
-
-    LaunchedEffect(todayEvents, nowMinutes, resolvedClusterSelections) {
-        val allClustersToday = TimeUtils.findConflictingEventClusters(todayEvents)
-
-        for (cluster in allClustersToday) {
-            val fullClusterId =
-                "${todayDateStr}_" + cluster.map { it.id }.sorted().joinToString("_")
-            val chosenId = resolvedClusterSelections[fullClusterId]
-
-            if (chosenId != null && chosenId != "NONE") {
-                val chosenEvent = cluster.find { it.id == chosenId }
-                if (chosenEvent != null) {
-                    val chosenEndMin = TimeUtils.getMinutesOfDay(chosenEvent.endTime) ?: 0
-
-                    if (nowMinutes >= chosenEndMin) {
-                        val ongoingAlternatives = cluster.filter { event ->
-                            if (event.id == chosenId) return@filter false
-                            val startMin = TimeUtils.getMinutesOfDay(event.startTime) ?: 0
-                            val endMin = TimeUtils.getMinutesOfDay(event.endTime) ?: 0
-                            nowMinutes >= startMin && nowMinutes < endMin
-                        }
-
-                        if (ongoingAlternatives.isNotEmpty()) {
-                            val handled = ConflictPreferenceManager.isSwitchedPromptHandled(
-                                context,
-                                fullClusterId
-                            )
-                            val dismissed = ConflictPreferenceManager.isSwitchedPromptDismissed(
-                                context,
-                                fullClusterId
-                            )
-
-                            if (!handled && !dismissed && activeFollowUpCluster == null && activeConflictDialogCluster == null && postSelectionNotice == null) {
-                                activeFollowUpCluster =
-                                    Triple(fullClusterId, chosenEvent, ongoingAlternatives)
-                                break
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    val dismissedFollowUpCluster = remember(todayEvents, nowMinutes, resolvedClusterSelections) {
-        val allClustersToday = TimeUtils.findConflictingEventClusters(todayEvents)
-        var result: Triple<String, UnifiedEvent, List<UnifiedEvent>>? = null
-
-        for (cluster in allClustersToday) {
-            val fullClusterId =
-                "${todayDateStr}_" + cluster.map { it.id }.sorted().joinToString("_")
-            val chosenId = resolvedClusterSelections[fullClusterId]
-
-            if (chosenId != null && chosenId != "NONE") {
-                val chosenEvent = cluster.find { it.id == chosenId }
-                if (chosenEvent != null) {
-                    val chosenEndMin = TimeUtils.getMinutesOfDay(chosenEvent.endTime) ?: 0
-
-                    if (nowMinutes >= chosenEndMin) {
-                        val ongoingAlternatives = cluster.filter { event ->
-                            if (event.id == chosenId) return@filter false
-                            val startMin = TimeUtils.getMinutesOfDay(event.startTime) ?: 0
-                            val endMin = TimeUtils.getMinutesOfDay(event.endTime) ?: 0
-                            nowMinutes >= startMin && nowMinutes < endMin
-                        }
-
-                        if (ongoingAlternatives.isNotEmpty()) {
-                            val dismissed = ConflictPreferenceManager.isSwitchedPromptDismissed(
-                                context,
-                                fullClusterId
-                            )
-                            val handled = ConflictPreferenceManager.isSwitchedPromptHandled(
-                                context,
-                                fullClusterId
-                            )
-                            if (dismissed && !handled) {
-                                result = Triple(fullClusterId, chosenEvent, ongoingAlternatives)
-                                break
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        result
-    }
 
     LaunchedEffect(classTests, currentTime) {
         val sdf = SimpleDateFormat("dd-MM-yyyy", Locale.US)
@@ -485,25 +232,6 @@ fun MainScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp)
             ) {
-                if (dismissedFollowUpCluster != null) {
-                    val (_, endedEvent, ongoingAlternatives) = dismissedFollowUpCluster
-                    ConflictBanner(
-                        message = "${endedEvent.subjectName} ended. ${ongoingAlternatives.first().subjectName} is still ongoing. Tap to update choice.",
-                        onClick = {
-                            activeFollowUpCluster = dismissedFollowUpCluster
-                        }
-                    )
-                    Spacer(Modifier.height(12.dp))
-                } else if (dismissedConflictCluster != null) {
-                    ConflictBanner(
-                        message = "Conflict at ${dismissedConflictCluster.first().startTime}: ${dismissedConflictCluster.size} overlapping events. Tap to choose.",
-                        onClick = {
-                            activeConflictDialogCluster = dismissedConflictCluster
-                        }
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-
                 if (isExamModeActive) {
                     Text(
                         "Exam Routine",
@@ -597,11 +325,8 @@ fun MainScreen(
                                     entries = entries,
                                     currentTime = currentTime,
                                     currentDay = currentDay,
-                                    todayDateStr = todayDateStr,
                                     classTests = classTests,
                                     isDailyView = isShortView,
-                                    attendingEventMap = resolvedClusterSelections,
-                                    allTodayEvents = todayEvents,
                                     onDetailsClick = { selectedSubjectDetails = it }
                                 )
                             }
@@ -635,68 +360,6 @@ fun MainScreen(
         subjectAndCT = showCTConfirmation!!,
         viewModel = viewModel,
         onDismiss = { showCTConfirmation = null })
-
-    if (activeConflictDialogCluster != null) {
-        val cluster = activeConflictDialogCluster!!
-        val clusterId = "${todayDateStr}_" + cluster.map { it.id }.sorted().joinToString("_")
-        ConflictResolutionDialog(
-            cluster = cluster,
-            onSelectEvent = { chosen ->
-                ConflictPreferenceManager.saveResolvedChoice(context, clusterId, chosen.id)
-                resolvedClusterSelections = resolvedClusterSelections + (clusterId to chosen.id)
-                activeConflictDialogCluster = null
-                val unselected = cluster.filter { it.id != chosen.id }
-                postSelectionNotice = chosen to unselected
-            },
-            onDismiss = {
-                ConflictPreferenceManager.saveDismissedCluster(context, clusterId)
-                dismissedClusterIds = dismissedClusterIds + clusterId
-                activeConflictDialogCluster = null
-            }
-        )
-    }
-
-    if (postSelectionNotice != null) {
-        val (selectedEvent, unselectedEvents) = postSelectionNotice!!
-        ConflictResolvedNoticeDialog(
-            selectedEvent = selectedEvent,
-            unselectedEvents = unselectedEvents,
-            onDismiss = { postSelectionNotice = null },
-            onRescheduleUnselected = { unselected ->
-                postSelectionNotice = null
-                if (unselected.type == UnifiedEvent.EventType.CT) {
-                    val ct = unselected.originalEntry as ClassTestEntry
-                    val subject = unselected.originalSubject
-                    showCTConfirmation = subject to ct
-                } else {
-                    context.startActivity(Intent(context, SecondActivity::class.java))
-                }
-            }
-        )
-    }
-
-    if (activeFollowUpCluster != null) {
-        val (clusterId, endedEvent, ongoingAlternatives) = activeFollowUpCluster!!
-        FollowUpSwitchDialog(
-            endedEvent = endedEvent,
-            ongoingAlternatives = ongoingAlternatives,
-            onSelectOption = { chosen ->
-                activeFollowUpCluster = null
-                ConflictPreferenceManager.saveSwitchedPromptHandled(context, clusterId)
-                if (chosen != null) {
-                    ConflictPreferenceManager.saveResolvedChoice(context, clusterId, chosen.id)
-                    resolvedClusterSelections = resolvedClusterSelections + (clusterId to chosen.id)
-                } else {
-                    ConflictPreferenceManager.saveResolvedChoice(context, clusterId, "NONE")
-                    resolvedClusterSelections = resolvedClusterSelections + (clusterId to "NONE")
-                }
-            },
-            onDismiss = {
-                activeFollowUpCluster = null
-                ConflictPreferenceManager.saveSwitchedPromptDismissed(context, clusterId)
-            }
-        )
-    }
 }
 
 @Composable
@@ -1064,335 +727,6 @@ fun EmptyStateCard(message: String) {
     }
 }
 
-@Composable
-fun ConflictResolutionDialog(
-    cluster: List<UnifiedEvent>,
-    onSelectEvent: (UnifiedEvent) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val fontSizes = LocalFontSizes.current
-    var selectedEvent by remember { mutableStateOf<UnifiedEvent?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Schedule Conflict Detected",
-                    fontSize = fontSizes.titleMedium.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Dismiss")
-                }
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "You have ${cluster.size} events scheduled at the same time (${cluster.first().startTime} - ${cluster.first().endTime}). Which one will you attend?",
-                    fontSize = fontSizes.bodyMedium.sp
-                )
-                cluster.forEach { event ->
-                    val isSelected = selectedEvent?.id == event.id
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedEvent = event },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        border = if (isSelected) BorderStroke(
-                            2.dp,
-                            MaterialTheme.colorScheme.primary
-                        ) else null
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = { selectedEvent = event }
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    "${event.subjectName} (${event.subjectCode})",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = fontSizes.bodyLarge.sp
-                                )
-                                Text(
-                                    "Type: ${event.type.name} | Time: ${event.startTime} - ${event.endTime}",
-                                    fontSize = fontSizes.bodySmall.sp,
-                                    color = Color.Gray
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { selectedEvent?.let { onSelectEvent(it) } },
-                enabled = selectedEvent != null
-            ) {
-                Text("Confirm Selection", fontSize = fontSizes.bodyMedium.sp)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Not sure right now", fontSize = fontSizes.bodyMedium.sp)
-            }
-        }
-    )
-}
-
-@Composable
-fun ConflictResolvedNoticeDialog(
-    selectedEvent: UnifiedEvent,
-    unselectedEvents: List<UnifiedEvent>,
-    onDismiss: () -> Unit,
-    onRescheduleUnselected: (UnifiedEvent) -> Unit
-) {
-    val fontSizes = LocalFontSizes.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                "Choice Recorded",
-                fontSize = fontSizes.titleMedium.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "You selected to attend ${selectedEvent.subjectName} (${selectedEvent.type.name}).",
-                    fontSize = fontSizes.bodyMedium.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                val unselectedNames =
-                    unselectedEvents.joinToString { "${it.subjectName} (${it.type.name})" }
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "Notice: If $unselectedNames can be rescheduled, please make sure to add or update its schedule manually.",
-                        modifier = Modifier.padding(12.dp),
-                        fontSize = fontSizes.bodySmall.sp,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Got It", fontSize = fontSizes.bodyMedium.sp)
-            }
-        },
-        dismissButton = {
-            if (unselectedEvents.isNotEmpty()) {
-                TextButton(onClick = {
-                    onDismiss()
-                    onRescheduleUnselected(unselectedEvents.first())
-                }) {
-                    Text("Reschedule Unselected", fontSize = fontSizes.bodyMedium.sp)
-                }
-            }
-        }
-    )
-}
-
-@Composable
-fun ConflictBanner(message: String, onClick: () -> Unit) {
-    val fontSizes = LocalFontSizes.current
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    Icons.Default.Warning,
-                    contentDescription = "Conflict",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = message,
-                    fontSize = fontSizes.bodyMedium.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-            }
-            Text(
-                text = "Choose",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = fontSizes.bodySmall.sp,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-    }
-}
-
-@Composable
-fun FollowUpSwitchDialog(
-    endedEvent: UnifiedEvent,
-    ongoingAlternatives: List<UnifiedEvent>,
-    onSelectOption: (UnifiedEvent?) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val fontSizes = LocalFontSizes.current
-    var selectedOption by remember { mutableStateOf<UnifiedEvent?>(null) }
-    var isNoneSelected by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Class Ended: Switch Attendance?",
-                    fontSize = fontSizes.titleMedium.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Dismiss")
-                }
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Your class ${endedEvent.subjectName} (${endedEvent.startTime} - ${endedEvent.endTime}) has ended. The following class(es) are still ongoing:",
-                    fontSize = fontSizes.bodyMedium.sp
-                )
-                ongoingAlternatives.forEach { event ->
-                    val isSelected = !isNoneSelected && selectedOption?.id == event.id
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selectedOption = event
-                                isNoneSelected = false
-                            },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        border = if (isSelected) BorderStroke(
-                            2.dp,
-                            MaterialTheme.colorScheme.primary
-                        ) else null
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    selectedOption = event
-                                    isNoneSelected = false
-                                }
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    "${event.subjectName} (${event.subjectCode})",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = fontSizes.bodyLarge.sp
-                                )
-                                Text(
-                                    "Ongoing until ${event.endTime}",
-                                    fontSize = fontSizes.bodySmall.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            selectedOption = null
-                            isNoneSelected = true
-                        },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isNoneSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                    ),
-                    border = if (isNoneSelected) BorderStroke(
-                        2.dp,
-                        MaterialTheme.colorScheme.primary
-                    ) else null
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = isNoneSelected,
-                            onClick = {
-                                selectedOption = null
-                                isNoneSelected = true
-                            }
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "I didn't join any other class",
-                            fontWeight = FontWeight.Medium,
-                            fontSize = fontSizes.bodyMedium.sp
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (isNoneSelected) {
-                        onSelectOption(null)
-                    } else if (selectedOption != null) {
-                        onSelectOption(selectedOption)
-                    }
-                },
-                enabled = isNoneSelected || selectedOption != null
-            ) {
-                Text("Confirm", fontSize = fontSizes.bodyMedium.sp)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Not sure right now", fontSize = fontSizes.bodyMedium.sp)
-            }
-        }
-    )
-}
-
 fun getDateForDayOfWeek(dayName: String, currentTime: Calendar): String {
     val sdfDay = SimpleDateFormat("EEEE", Locale.US)
     val sdfDate = SimpleDateFormat("dd-MM-yyyy", Locale.US)
@@ -1420,11 +754,8 @@ fun DayColumn(
     entries: List<Triple<String, Subject, ScheduleEntry>>,
     currentTime: Calendar,
     currentDay: String,
-    todayDateStr: String,
     classTests: List<Pair<Subject, ClassTestEntry>>,
     isDailyView: Boolean,
-    attendingEventMap: Map<String, String>,
-    allTodayEvents: List<UnifiedEvent>,
     onDetailsClick: (Subject) -> Unit
 ) {
     val fontSizes = LocalFontSizes.current
@@ -1457,32 +788,6 @@ fun DayColumn(
                     ctSubject.id == subject.id && ct.date == columnDateStr
                 }
 
-                val currentEvent = UnifiedEvent(
-                    id = "CLASS_${entry.id}",
-                    type = UnifiedEvent.EventType.CLASS,
-                    subjectName = subject.name,
-                    subjectCode = subject.code,
-                    startTime = entry.startTime,
-                    endTime = entry.endTime,
-                    dateOrDay = day,
-                    originalSubject = subject,
-                    originalEntry = entry
-                )
-
-                val isToday = day.equals(currentDay, ignoreCase = true)
-                val conflictingOthers = if (isToday) allTodayEvents.filter {
-                    it.id != currentEvent.id && TimeUtils.doEventsOverlap(
-                        it,
-                        currentEvent
-                    )
-                } else emptyList()
-                val hasTimeConflict = conflictingOthers.isNotEmpty()
-
-                val cluster = (listOf(currentEvent) + conflictingOthers).distinctBy { it.id }
-                val clusterId =
-                    "${todayDateStr}_" + cluster.map { it.id }.sorted().joinToString("_")
-                val chosenEventId = if (hasTimeConflict) attendingEventMap[clusterId] else null
-
                 ScheduleCard(
                     subject = subject,
                     entry = entry,
@@ -1490,8 +795,6 @@ fun DayColumn(
                     currentDay = currentDay,
                     hasCTToday = hasCTOnThisDay,
                     isDailyView = isDailyView,
-                    attendingEventId = chosenEventId,
-                    hasTimeConflict = hasTimeConflict,
                     onDetailsClick = onDetailsClick
                 )
             }
@@ -1507,20 +810,14 @@ fun ScheduleCard(
     currentDay: String,
     hasCTToday: Boolean,
     isDailyView: Boolean,
-    attendingEventId: String? = null,
-    hasTimeConflict: Boolean = false,
     onDetailsClick: (Subject) -> Unit
 ) {
     val fontSizes = LocalFontSizes.current
-    val isRunningTime = entry.dayOfWeek.equals(
+    val isRunning = entry.dayOfWeek.equals(
         currentDay,
         ignoreCase = true
     ) && isCurrentTimeInRange(entry.startTime, entry.endTime, currentTime)
-    val isRunning = isRunningTime && if (hasTimeConflict) {
-        attendingEventId == "CLASS_${entry.id}"
-    } else {
-        true
-    }
+
     val color = Color(subject.color)
     val contentColor = if (color.luminance() > 0.5f) Color.Black else Color.White
     Card(
