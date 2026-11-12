@@ -33,10 +33,6 @@ stay organized and never miss a class or exam.
     - High-priority system notifications for upcoming class tests on test day.
     - Interactive confirmation notifications post-test to update test status.
 
-- ⚠️ **Time Conflict Detection**:
-    - Configurable schedule conflict preferences.
-    - Highlights overlapping class schedules and conflicting time slots in real time.
-
 - 🎨 **Dynamic UI & Font Customization**:
     - Built with **Material 3** dynamic themes and custom color palettes.
     - Dynamic font scaling controls via `FontSettingsManager`.
@@ -80,7 +76,6 @@ com.monayem.crono
 ├── CronoApp.kt                   # Application subclass initializing background workers
 ├── MainActivity.kt               # Main dashboard displaying weekly schedule & reminders
 ├── SecondActivity.kt             # Management hub for courses, schedules, exams & CTs
-├── SplashActivity.kt             # Splash screen entry activity
 ├── CTWorker.kt                   # WorkManager CoroutineWorker for periodic CT checks
 ├── CTNotificationManager.kt      # Channel and notification builder for CT alerts
 │
