@@ -672,33 +672,50 @@ fun ExamCard(subject: Subject, exam: ExamEntry, onDetailsClick: (Subject) -> Uni
         colors = CardDefaults.cardColors(containerColor = backgroundColor),
         elevation = CardDefaults.cardElevation(4.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        exam.date,
+                        fontWeight = FontWeight.Bold,
+                        color = contentColor,
+                        fontSize = fontSizes.bodyLarge.sp
+                    ); Text(
+                    "EXAM",
+                    color = contentColor.copy(alpha = 0.7f),
+                    fontSize = fontSizes.labelSmall.sp
+                )
+                }
                 Text(
-                    exam.date,
-                    fontWeight = FontWeight.Bold,
+                    subject.name.uppercase(),
+                    fontWeight = FontWeight.Black,
                     color = contentColor,
+                    fontSize = fontSizes.titleLarge.sp
+                )
+                Text(
+                    "${exam.startTime} - ${exam.endTime} | Room: ${exam.roomNumber}",
+                    color = contentColor.copy(alpha = 0.9f),
                     fontSize = fontSizes.bodyLarge.sp
-                ); Text(
-                "EXAM",
-                color = contentColor.copy(alpha = 0.7f),
-                fontSize = fontSizes.labelSmall.sp
-            )
+                )
             }
-            Text(
-                subject.name.uppercase(),
-                fontWeight = FontWeight.Black,
-                color = contentColor,
-                fontSize = fontSizes.titleLarge.sp
-            )
-            Text(
-                "${exam.startTime} - ${exam.endTime} | Room: ${exam.roomNumber}",
-                color = contentColor.copy(alpha = 0.9f),
-                fontSize = fontSizes.bodyLarge.sp
-            )
+            if (subject.note.isNotBlank()) {
+                Surface(
+                    color = contentColor.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(topStart = 8.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                ) {
+                    Text(
+                        text = subject.note,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        color = contentColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = fontSizes.labelSmall.sp
+                    )
+                }
+            }
         }
     }
 }

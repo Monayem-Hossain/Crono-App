@@ -535,6 +535,13 @@ fun ManageExamsScreen(viewModel: ScheduleViewModel) {
                                 "Room: ${exam.roomNumber}",
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            if (subject.note.isNotBlank()) {
+                                Text(
+                                    "Note: ${subject.note}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         IconButton(onClick = { examToEdit = exam }) {
                             Icon(
