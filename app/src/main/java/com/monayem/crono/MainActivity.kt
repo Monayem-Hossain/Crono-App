@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
@@ -39,7 +43,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -48,6 +55,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -68,12 +77,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monayem.crono.data.AppDatabase
 import com.monayem.crono.data.ClassTestEntry
 import com.monayem.crono.data.ExamEntry
 import com.monayem.crono.data.ExamModePreferenceManager
+import com.monayem.crono.data.NoteEntity
 import com.monayem.crono.data.ScheduleEntry
 import com.monayem.crono.data.Subject
 import com.monayem.crono.data.TimeUtils
@@ -84,6 +95,7 @@ import com.monayem.crono.ui.theme.LocalFontSizes
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -145,6 +157,9 @@ fun MainScreen(
 
     var isExamMode by remember { mutableStateOf(ExamModePreferenceManager.getExamMode(context)) }
     var selectedTab by remember { mutableIntStateOf(0) }
+
+    val notes by viewModel.allNotes.collectAsState()
+    val subjects by viewModel.subjects.collectAsState()
 
     LaunchedEffect(exams) {
         if (exams.isEmpty() && isExamMode) {
@@ -215,12 +230,21 @@ fun MainScreen(
     val isExamModeActive = isInExamPeriod || (daysUntilExam in 0..2)
     val showExamNotification = !isExamModeActive && (daysUntilExam in 3..7)
 
+    val displayTitle = when (selectedTab) {
+        0 -> if (isExamMode && exams.isNotEmpty()) "Exam Routine" else titleText
+        1 -> "Settings"
+        2 -> "Notes"
+        3 -> "About"
+        else -> titleText
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
                     Column {
-                        Text(titleText, style = MaterialTheme.typography.titleLarge)
+                        Text(displayTitle, style = MaterialTheme.typography.titleLarge)
                         if (selectedTab == 0 && isExamMode && exams.isNotEmpty()) {
                             Text(
                                 "EXAM ROUTINE ACTIVE",
@@ -490,7 +514,13 @@ fun MainScreen(
                         Spacer(Modifier.height(16.dp))
                     }
                 }
-                2 -> NotesScreen()
+                2 -> NotesScreen(
+                    notes = notes,
+                    subjects = subjects,
+                    onAddNote = { viewModel.addNote(it) },
+                    onUpdateNote = { viewModel.updateNote(it) },
+                    onDeleteNote = { viewModel.deleteNote(it) }
+                )
                 3 -> AboutScreen()
             }
         }
@@ -511,42 +541,351 @@ fun MainScreen(
 }
 
 @Composable
-fun NotesScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.padding(bottom = 16.dp)
-        ) {
-            Box(modifier = Modifier.padding(20.dp)) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp)
-                )
+fun NotesScreen(
+    notes: List<NoteEntity>,
+    subjects: List<Subject>,
+    onAddNote: (NoteEntity) -> Unit,
+    onUpdateNote: (NoteEntity) -> Unit,
+    onDeleteNote: (NoteEntity) -> Unit
+) {
+    val fontSizes = LocalFontSizes.current
+    var selectedFilterTab by remember { mutableIntStateOf(0) }
+    var showAddNoteDialog by remember { mutableStateOf(false) }
+    var selectedNoteForEdit by remember { mutableStateOf<NoteEntity?>(null) }
+
+    val filteredNotes = remember(notes, selectedFilterTab) {
+        when (selectedFilterTab) {
+            1 -> notes.filter { it.subjectId == null }
+            2 -> notes.filter { it.subjectId != null }
+            else -> notes
+        }
+    }
+
+    Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showAddNoteDialog = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Add Note")
             }
         }
-        Text(
-            text = "Notes",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Your course notes and academic quick memos will appear here.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            TabRow(
+                selectedTabIndex = selectedFilterTab,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp))
+            ) {
+                Tab(
+                    selected = selectedFilterTab == 0,
+                    onClick = { selectedFilterTab = 0 },
+                    text = { Text("All (${notes.size})") }
+                )
+                Tab(
+                    selected = selectedFilterTab == 1,
+                    onClick = { selectedFilterTab = 1 },
+                    text = { Text("General (${notes.count { it.subjectId == null }})") }
+                )
+                Tab(
+                    selected = selectedFilterTab == 2,
+                    onClick = { selectedFilterTab = 2 },
+                    text = { Text("Class (${notes.count { it.subjectId != null }})") }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (filteredNotes.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (selectedFilterTab == 1) "No general notes yet"
+                            else if (selectedFilterTab == 2) "No class notes yet"
+                            else "No notes saved yet",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = fontSizes.bodyLarge.sp
+                        )
+                        Text(
+                            text = "Tap + to add a note",
+                            color = Color.Gray,
+                            fontSize = fontSizes.bodySmall.sp
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 80.dp)
+                ) {
+                    items(filteredNotes, key = { it.id }) { note ->
+                        NoteCard(
+                            note = note,
+                            onClick = { selectedNoteForEdit = note }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddNoteDialog) {
+        AddEditNoteDialog(
+            note = null,
+            subjects = subjects,
+            onDismiss = { showAddNoteDialog = false },
+            onSave = { newNote ->
+                onAddNote(newNote)
+                showAddNoteDialog = false
+            }
         )
     }
+
+    if (selectedNoteForEdit != null) {
+        AddEditNoteDialog(
+            note = selectedNoteForEdit,
+            subjects = subjects,
+            onDismiss = { selectedNoteForEdit = null },
+            onSave = { updatedNote ->
+                onUpdateNote(updatedNote)
+                selectedNoteForEdit = null
+            },
+            onDelete = { noteToDelete ->
+                onDeleteNote(noteToDelete)
+                selectedNoteForEdit = null
+            }
+        )
+    }
+}
+
+@Composable
+fun NoteCard(
+    note: NoteEntity,
+    onClick: () -> Unit
+) {
+    val fontSizes = LocalFontSizes.current
+    val formattedDate = remember(note.timestamp) {
+        val sdf = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
+        sdf.format(Date(note.timestamp))
+    }
+
+    val badgeColor = note.subjectColor?.let { Color(it) } ?: MaterialTheme.colorScheme.secondaryContainer
+    val badgeContentColor = if (badgeColor.luminance() > 0.5f) Color.Black else Color.White
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = note.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = fontSizes.titleMedium.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (!note.subjectCode.isNullOrBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        color = badgeColor,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = note.subjectCode,
+                            color = badgeContentColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = fontSizes.labelSmall.sp,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "General",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = fontSizes.labelSmall.sp,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            if (note.content.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = note.content,
+                    fontSize = fontSizes.bodyMedium.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = formattedDate,
+                fontSize = (fontSizes.labelSmall * 0.85f).sp,
+                color = Color.Gray
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddEditNoteDialog(
+    note: NoteEntity? = null,
+    subjects: List<Subject>,
+    onDismiss: () -> Unit,
+    onSave: (NoteEntity) -> Unit,
+    onDelete: ((NoteEntity) -> Unit)? = null
+) {
+    val fontSizes = LocalFontSizes.current
+    var title by remember { mutableStateOf(note?.title ?: "") }
+    var content by remember { mutableStateOf(note?.content ?: "") }
+    var selectedSubject by remember {
+        mutableStateOf(subjects.find { it.id == note?.subjectId })
+    }
+    var dropdownExpanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (note == null) "New Note" else "Edit Note", fontSize = fontSizes.titleMedium.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                ExposedDropdownMenuBox(
+                    expanded = dropdownExpanded,
+                    onExpandedChange = { dropdownExpanded = !dropdownExpanded }
+                ) {
+                    OutlinedTextField(
+                        value = if (selectedSubject != null) "${selectedSubject!!.name} (${selectedSubject!!.code})" else "General Note (No Course)",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Category / Course") },
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = dropdownExpanded,
+                        onDismissRequest = { dropdownExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("General Note (No Course)") },
+                            onClick = {
+                                selectedSubject = null
+                                dropdownExpanded = false
+                            }
+                        )
+                        subjects.forEach { s ->
+                            DropdownMenuItem(
+                                text = { Text("${s.name} (${s.code})") },
+                                onClick = {
+                                    selectedSubject = s
+                                    dropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    label = { Text("Content") },
+                    minLines = 4,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (title.isNotBlank() || content.isNotBlank()) {
+                        val finalTitle = title.ifBlank { "Untitled Note" }
+                        val newNote = note?.copy(
+                            title = finalTitle,
+                            content = content,
+                            subjectId = selectedSubject?.id,
+                            subjectCode = selectedSubject?.code,
+                            subjectName = selectedSubject?.name,
+                            subjectColor = selectedSubject?.color,
+                            timestamp = System.currentTimeMillis()
+                        ) ?: NoteEntity(
+                            title = finalTitle,
+                            content = content,
+                            subjectId = selectedSubject?.id,
+                            subjectCode = selectedSubject?.code,
+                            subjectName = selectedSubject?.name,
+                            subjectColor = selectedSubject?.color,
+                            timestamp = System.currentTimeMillis()
+                        )
+                        onSave(newNote)
+                    }
+                },
+                enabled = title.isNotBlank() || content.isNotBlank()
+            ) {
+                Text(if (note == null) "Save" else "Update", fontSize = fontSizes.bodyMedium.sp)
+            }
+        },
+        dismissButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (note != null && onDelete != null) {
+                    TextButton(onClick = { onDelete(note) }) {
+                        Text("Delete", color = MaterialTheme.colorScheme.error, fontSize = fontSizes.bodyMedium.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", fontSize = fontSizes.bodyMedium.sp)
+                }
+            }
+        }
+    )
 }
 
 @Composable

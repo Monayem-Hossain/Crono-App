@@ -27,6 +27,9 @@ interface ScheduleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertClassTestEntry(classTestEntry: ClassTestEntry)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNote(note: NoteEntity): Long
+
     @Update
     suspend fun updateSubject(subject: Subject)
 
@@ -39,6 +42,9 @@ interface ScheduleDao {
     @Update
     suspend fun updateClassTestEntry(classTestEntry: ClassTestEntry)
 
+    @Update
+    suspend fun updateNote(note: NoteEntity)
+
     @Delete
     suspend fun deleteSubject(subject: Subject)
 
@@ -50,6 +56,9 @@ interface ScheduleDao {
 
     @Delete
     suspend fun deleteClassTestEntry(classTestEntry: ClassTestEntry)
+
+    @Delete
+    suspend fun deleteNote(note: NoteEntity)
 
     @Query("SELECT * FROM schedules LIMIT 1")
     fun getSchedule(): Flow<Schedule?>
@@ -77,6 +86,9 @@ interface ScheduleDao {
 
     @Query("SELECT * FROM class_test_entries")
     fun getAllClassTestEntries(): Flow<List<ClassTestEntry>>
+
+    @Query("SELECT * FROM notes ORDER BY timestamp DESC")
+    fun getAllNotes(): Flow<List<NoteEntity>>
 
     @Query("SELECT * FROM schedule_entries WHERE subjectId = :subjectId")
     fun getScheduleEntries(subjectId: Int): Flow<List<ScheduleEntry>>

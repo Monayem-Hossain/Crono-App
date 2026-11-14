@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.monayem.crono.data.ClassTestEntry
 import com.monayem.crono.data.ExamEntry
+import com.monayem.crono.data.NoteEntity
 import com.monayem.crono.data.Schedule
 import com.monayem.crono.data.ScheduleDao
 import com.monayem.crono.data.ScheduleEntry
@@ -123,6 +124,9 @@ class ScheduleViewModel(private val dao: ScheduleDao) : ViewModel() {
         list.map { it.subject }.distinctBy { it.name }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val allNotes: StateFlow<List<NoteEntity>> = dao.getAllNotes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     fun addSchedule(scheduleName: String) =
         viewModelScope.launch { dao.insertSchedule(Schedule(scheduleName = scheduleName)) }
 
@@ -168,6 +172,10 @@ class ScheduleViewModel(private val dao: ScheduleDao) : ViewModel() {
 
     fun deleteClassTestEntry(entry: ClassTestEntry) =
         viewModelScope.launch { dao.deleteClassTestEntry(entry) }
+
+    fun addNote(note: NoteEntity) = viewModelScope.launch { dao.insertNote(note) }
+    fun updateNote(note: NoteEntity) = viewModelScope.launch { dao.updateNote(note) }
+    fun deleteNote(note: NoteEntity) = viewModelScope.launch { dao.deleteNote(note) }
 }
 
 class ScheduleViewModelFactory(private val dao: ScheduleDao) : ViewModelProvider.Factory {
