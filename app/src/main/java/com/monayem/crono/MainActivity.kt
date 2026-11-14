@@ -3,8 +3,10 @@ package com.monayem.crono
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,9 +33,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -43,11 +49,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -59,7 +66,10 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -158,6 +168,9 @@ fun MainScreen(
     var isExamMode by remember { mutableStateOf(ExamModePreferenceManager.getExamMode(context)) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
+    var activeEditorNote by remember { mutableStateOf<NoteEntity?>(null) }
+    var isNoteEditorOpen by remember { mutableStateOf(false) }
+
     val notes by viewModel.allNotes.collectAsState()
     val subjects by viewModel.subjects.collectAsState()
 
@@ -231,297 +244,315 @@ fun MainScreen(
     val showExamNotification = !isExamModeActive && (daysUntilExam in 3..7)
 
     val displayTitle = when (selectedTab) {
-        0 -> if (isExamMode && exams.isNotEmpty()) "Exam Routine" else titleText
-        1 -> "Settings"
-        2 -> "Notes"
-        3 -> "About"
-        else -> titleText
+        0 -> if (isExamMode && exams.isNotEmpty()) "Crono" else "Crono"
+        1 -> "Crono"
+        2 -> "Crono"
+        3 -> "Crono"
+        else -> "Crono"
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                title = {
-                    Column {
-                        Text(displayTitle, style = MaterialTheme.typography.titleLarge)
-                        if (selectedTab == 0 && isExamMode && exams.isNotEmpty()) {
-                            Text(
-                                "EXAM ROUTINE ACTIVE",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.Bold
-                            )
+            if (!isNoteEditorOpen) {
+                TopAppBar(
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    title = {
+                        Column {
+                            Text(displayTitle, style = MaterialTheme.typography.titleLarge)
+                            if (selectedTab == 0 && isExamMode && exams.isNotEmpty()) {
+                                Text(
+                                    "EXAM ROUTINE ACTIVE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp
-            ) {
-                val isHomeActive = selectedTab == 0
-                val hasExams = exams.isNotEmpty()
+            if (!isNoteEditorOpen) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 8.dp
+                ) {
+                    val isHomeActive = selectedTab == 0
+                    val hasExams = exams.isNotEmpty()
 
-                val slot1Icon = when {
-                    !isHomeActive || !hasExams -> Icons.Default.Home
-                    !isExamMode -> Icons.Default.DateRange
-                    else -> Icons.AutoMirrored.Filled.List
+                    val slot1Icon = when {
+                        !isHomeActive || !hasExams -> Icons.Default.Home
+                        !isExamMode -> Icons.Default.DateRange
+                        else -> Icons.AutoMirrored.Filled.List
+                    }
+
+                    val slot1Label = when {
+                        !isHomeActive || !hasExams -> "Home"
+                        !isExamMode -> "Exam"
+                        else -> "Class"
+                    }
+
+                    NavigationBarItem(
+                        selected = isHomeActive,
+                        onClick = {
+                            if (!isHomeActive) {
+                                selectedTab = 0
+                            } else if (hasExams) {
+                                val newMode = !isExamMode
+                                isExamMode = newMode
+                                ExamModePreferenceManager.setExamMode(context, newMode)
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = slot1Icon,
+                                contentDescription = slot1Label,
+                                tint = if (isHomeActive) MaterialTheme.colorScheme.primary else Color.Gray
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = slot1Label,
+                                color = if (isHomeActive) MaterialTheme.colorScheme.primary else Color.Gray,
+                                fontWeight = if (isHomeActive) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = Color.Gray,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedTextColor = Color.Gray,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                        )
+                    )
+
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = {
+                            context.startActivity(Intent(context, SecondActivity::class.java))
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Settings",
+                                tint = Color.Gray
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "Settings",
+                                color = Color.Gray,
+                                fontWeight = FontWeight.Normal
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = Color.Gray,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedTextColor = Color.Gray
+                        )
+                    )
+
+                    val isNotesActive = selectedTab == 2
+                    NavigationBarItem(
+                        selected = isNotesActive,
+                        onClick = { selectedTab = 2 },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Notes",
+                                tint = if (isNotesActive) MaterialTheme.colorScheme.primary else Color.Gray
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "Notes",
+                                color = if (isNotesActive) MaterialTheme.colorScheme.primary else Color.Gray,
+                                fontWeight = if (isNotesActive) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = Color.Gray,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedTextColor = Color.Gray,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                        )
+                    )
+
+                    val isAboutActive = selectedTab == 3
+                    NavigationBarItem(
+                        selected = isAboutActive,
+                        onClick = { selectedTab = 3 },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = "About",
+                                tint = if (isAboutActive) MaterialTheme.colorScheme.primary else Color.Gray
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "About",
+                                color = if (isAboutActive) MaterialTheme.colorScheme.primary else Color.Gray,
+                                fontWeight = if (isAboutActive) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = Color.Gray,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedTextColor = Color.Gray,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                        )
+                    )
                 }
-
-                val slot1Label = when {
-                    !isHomeActive || !hasExams -> "Home"
-                    !isExamMode -> "Exam"
-                    else -> "Class"
-                }
-
-                NavigationBarItem(
-                    selected = isHomeActive,
-                    onClick = {
-                        if (!isHomeActive) {
-                            selectedTab = 0
-                        } else if (hasExams) {
-                            val newMode = !isExamMode
-                            isExamMode = newMode
-                            ExamModePreferenceManager.setExamMode(context, newMode)
-                        }
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = slot1Icon,
-                            contentDescription = slot1Label,
-                            tint = if (isHomeActive) MaterialTheme.colorScheme.primary else Color.Gray
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = slot1Label,
-                            color = if (isHomeActive) MaterialTheme.colorScheme.primary else Color.Gray,
-                            fontWeight = if (isHomeActive) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        unselectedIconColor = Color.Gray,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        unselectedTextColor = Color.Gray,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                )
-
-                NavigationBarItem(
-                    selected = false,
-                    onClick = {
-                        context.startActivity(Intent(context, SecondActivity::class.java))
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings",
-                            tint = Color.Gray
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = "Settings",
-                            color = Color.Gray,
-                            fontWeight = FontWeight.Normal
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        unselectedIconColor = Color.Gray,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        unselectedTextColor = Color.Gray
-                    )
-                )
-
-                val isNotesActive = selectedTab == 2
-                NavigationBarItem(
-                    selected = isNotesActive,
-                    onClick = { selectedTab = 2 },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Notes",
-                            tint = if (isNotesActive) MaterialTheme.colorScheme.primary else Color.Gray
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = "Notes",
-                            color = if (isNotesActive) MaterialTheme.colorScheme.primary else Color.Gray,
-                            fontWeight = if (isNotesActive) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        unselectedIconColor = Color.Gray,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        unselectedTextColor = Color.Gray,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                )
-
-                val isAboutActive = selectedTab == 3
-                NavigationBarItem(
-                    selected = isAboutActive,
-                    onClick = { selectedTab = 3 },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = "About",
-                            tint = if (isAboutActive) MaterialTheme.colorScheme.primary else Color.Gray
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = "About",
-                            color = if (isAboutActive) MaterialTheme.colorScheme.primary else Color.Gray,
-                            fontWeight = if (isAboutActive) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        unselectedIconColor = Color.Gray,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        unselectedTextColor = Color.Gray,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                )
             }
         }
     ) { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(if (isNoteEditorOpen) PaddingValues(0.dp) else padding)
         ) {
-            when (selectedTab) {
-                0 -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp)
-                    ) {
-                        if (isExamMode && exams.isNotEmpty()) {
-                            Text(
-                                "Exam Routine",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(bottom = 16.dp)
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                exams.forEach { (subject, exam) ->
-                                    ExamCard(
-                                        subject,
-                                        exam,
-                                        onDetailsClick = { selectedSubjectDetails = it }
-                                    )
-                                }
-                            }
-                        } else {
-                            if (showExamNotification) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(IntrinsicSize.Max),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        ExamCountdownCard(daysLeft = daysUntilExam)
-                                    }
-                                    if (classTests.isNotEmpty()) {
-                                        Spacer(Modifier.width(8.dp))
-                                        Surface(
-                                            onClick = { showAllCTsDialog = true },
-                                            color = Color(0xFF3D5A80),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxHeight()
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxHeight()
-                                                    .padding(horizontal = 16.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    "CT",
-                                                    color = Color.White,
-                                                    fontWeight = FontWeight.Black,
-                                                    fontSize = fontSizes.bodyLarge.sp
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                if (classTests.isNotEmpty()) {
-                                    Spacer(Modifier.height(12.dp))
-                                }
-                            }
-
-                            if (classTests.isNotEmpty()) {
-                                classTests.take(1).forEach { (subject, ct) ->
-                                    CTCard(
-                                        subject,
-                                        ct,
-                                        allScheduleEntries,
-                                        showViewAll = true,
-                                        onViewAllClick = { showAllCTsDialog = true },
-                                        onDetailsClick = { selectedSubjectDetails = it }
-                                    )
-                                }
-                                Spacer(Modifier.height(16.dp))
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center
-                            ) { SegmentedButton(isShortView, onToggle = { isShortView = it }) }
-                            Spacer(Modifier.height(16.dp))
-
-                            val currentDay =
-                                SimpleDateFormat("EEEE", Locale.US).format(currentTime.time).uppercase()
-                            val displayedSchedule =
-                                if (isShortView) scheduleByDay.filter { it.key == currentDay } else scheduleByDay
-
-                            if (displayedSchedule.isEmpty()) {
-                                EmptyStateCard(if (isShortView) "No classes today!" else "Schedule is empty.")
-                            } else {
-                                LazyRow(
-                                    horizontalArrangement = if (isShortView) Arrangement.Center else Arrangement.spacedBy(
-                                        16.dp
-                                    ),
-                                    modifier = if (isShortView) Modifier.fillMaxWidth() else Modifier
-                                ) {
-                                    items(displayedSchedule.entries.toList()) { (day, entries) ->
-                                        DayColumn(
-                                            day = day,
-                                            entries = entries,
-                                            currentTime = currentTime,
-                                            currentDay = currentDay,
-                                            classTests = classTests,
-                                            isDailyView = isShortView,
+            if (isNoteEditorOpen) {
+                NoteEditorScreen(
+                    existingNote = activeEditorNote,
+                    subjects = subjects,
+                    onAddNote = { viewModel.addNote(it) },
+                    onUpdateNote = { viewModel.updateNote(it) },
+                    onDeleteNote = { viewModel.deleteNote(it) },
+                    onClose = {
+                        isNoteEditorOpen = false
+                        activeEditorNote = null
+                    }
+                )
+            } else {
+                when (selectedTab) {
+                    0 -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp)
+                        ) {
+                            if (isExamMode && exams.isNotEmpty()) {
+                                Text(
+                                    "Exam Routine",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(bottom = 16.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    exams.forEach { (subject, exam) ->
+                                        ExamCard(
+                                            subject,
+                                            exam,
                                             onDetailsClick = { selectedSubjectDetails = it }
                                         )
                                     }
                                 }
+                            } else {
+                                if (showExamNotification) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Max),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            ExamCountdownCard(daysLeft = daysUntilExam)
+                                        }
+                                        if (classTests.isNotEmpty()) {
+                                            Spacer(Modifier.width(8.dp))
+                                            Surface(
+                                                onClick = { showAllCTsDialog = true },
+                                                color = Color(0xFF3D5A80),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxHeight()
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxHeight()
+                                                        .padding(horizontal = 16.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        "CT",
+                                                        color = Color.White,
+                                                        fontWeight = FontWeight.Black,
+                                                        fontSize = fontSizes.bodyLarge.sp
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (classTests.isNotEmpty()) {
+                                        Spacer(Modifier.height(12.dp))
+                                    }
+                                }
+
+                                if (classTests.isNotEmpty()) {
+                                    classTests.take(1).forEach { (subject, ct) ->
+                                        CTCard(
+                                            subject,
+                                            ct,
+                                            allScheduleEntries,
+                                            showViewAll = true,
+                                            onViewAllClick = { showAllCTsDialog = true },
+                                            onDetailsClick = { selectedSubjectDetails = it }
+                                        )
+                                    }
+                                    Spacer(Modifier.height(16.dp))
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center
+                                ) { SegmentedButton(isShortView, onToggle = { isShortView = it }) }
+                                Spacer(Modifier.height(16.dp))
+
+                                val currentDay =
+                                    SimpleDateFormat("EEEE", Locale.US).format(currentTime.time).uppercase()
+                                val displayedSchedule =
+                                    if (isShortView) scheduleByDay.filter { it.key == currentDay } else scheduleByDay
+
+                                if (displayedSchedule.isEmpty()) {
+                                    EmptyStateCard(if (isShortView) "No classes today!" else "Schedule is empty.")
+                                } else {
+                                    LazyRow(
+                                        horizontalArrangement = if (isShortView) Arrangement.Center else Arrangement.spacedBy(
+                                            16.dp
+                                        ),
+                                        modifier = if (isShortView) Modifier.fillMaxWidth() else Modifier
+                                    ) {
+                                        items(displayedSchedule.entries.toList()) { (day, entries) ->
+                                            DayColumn(
+                                                day = day,
+                                                entries = entries,
+                                                currentTime = currentTime,
+                                                currentDay = currentDay,
+                                                classTests = classTests,
+                                                isDailyView = isShortView,
+                                                onDetailsClick = { selectedSubjectDetails = it }
+                                            )
+                                        }
+                                    }
+                                }
                             }
+                            Spacer(Modifier.height(16.dp))
                         }
-                        Spacer(Modifier.height(16.dp))
                     }
+                    2 -> NotesScreen(
+                        notes = notes,
+                        onOpenEditor = { note ->
+                            activeEditorNote = note
+                            isNoteEditorOpen = true
+                        }
+                    )
+                    3 -> AboutScreen()
                 }
-                2 -> NotesScreen(
-                    notes = notes,
-                    subjects = subjects,
-                    onAddNote = { viewModel.addNote(it) },
-                    onUpdateNote = { viewModel.updateNote(it) },
-                    onDeleteNote = { viewModel.deleteNote(it) }
-                )
-                3 -> AboutScreen()
             }
         }
     }
@@ -543,15 +574,10 @@ fun MainScreen(
 @Composable
 fun NotesScreen(
     notes: List<NoteEntity>,
-    subjects: List<Subject>,
-    onAddNote: (NoteEntity) -> Unit,
-    onUpdateNote: (NoteEntity) -> Unit,
-    onDeleteNote: (NoteEntity) -> Unit
+    onOpenEditor: (NoteEntity?) -> Unit
 ) {
     val fontSizes = LocalFontSizes.current
     var selectedFilterTab by remember { mutableIntStateOf(0) }
-    var showAddNoteDialog by remember { mutableStateOf(false) }
-    var selectedNoteForEdit by remember { mutableStateOf<NoteEntity?>(null) }
 
     val filteredNotes = remember(notes, selectedFilterTab) {
         when (selectedFilterTab) {
@@ -564,7 +590,7 @@ fun NotesScreen(
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAddNoteDialog = true },
+                onClick = { onOpenEditor(null) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ) {
@@ -641,40 +667,12 @@ fun NotesScreen(
                     items(filteredNotes, key = { it.id }) { note ->
                         NoteCard(
                             note = note,
-                            onClick = { selectedNoteForEdit = note }
+                            onClick = { onOpenEditor(note) }
                         )
                     }
                 }
             }
         }
-    }
-
-    if (showAddNoteDialog) {
-        AddEditNoteDialog(
-            note = null,
-            subjects = subjects,
-            onDismiss = { showAddNoteDialog = false },
-            onSave = { newNote ->
-                onAddNote(newNote)
-                showAddNoteDialog = false
-            }
-        )
-    }
-
-    if (selectedNoteForEdit != null) {
-        AddEditNoteDialog(
-            note = selectedNoteForEdit,
-            subjects = subjects,
-            onDismiss = { selectedNoteForEdit = null },
-            onSave = { updatedNote ->
-                onUpdateNote(updatedNote)
-                selectedNoteForEdit = null
-            },
-            onDelete = { noteToDelete ->
-                onDeleteNote(noteToDelete)
-                selectedNoteForEdit = null
-            }
-        )
     }
 }
 
@@ -768,124 +766,234 @@ fun NoteCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddEditNoteDialog(
-    note: NoteEntity? = null,
+fun NoteEditorScreen(
+    existingNote: NoteEntity?,
     subjects: List<Subject>,
-    onDismiss: () -> Unit,
-    onSave: (NoteEntity) -> Unit,
-    onDelete: ((NoteEntity) -> Unit)? = null
+    onAddNote: (NoteEntity) -> Unit,
+    onUpdateNote: (NoteEntity) -> Unit,
+    onDeleteNote: (NoteEntity) -> Unit,
+    onClose: () -> Unit
 ) {
-    val fontSizes = LocalFontSizes.current
-    var title by remember { mutableStateOf(note?.title ?: "") }
-    var content by remember { mutableStateOf(note?.content ?: "") }
+    var title by remember { mutableStateOf(existingNote?.title ?: "") }
+    var content by remember { mutableStateOf(existingNote?.content ?: "") }
     var selectedSubject by remember {
-        mutableStateOf(subjects.find { it.id == note?.subjectId })
+        mutableStateOf(subjects.find { it.id == existingNote?.subjectId })
     }
     var dropdownExpanded by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (note == null) "New Note" else "Edit Note", fontSize = fontSizes.titleMedium.sp) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Title") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+    val handleSaveAndExit = {
+        val trimmedTitle = title.trim()
+        val trimmedContent = content.trim()
+        if (trimmedTitle.isNotEmpty() || trimmedContent.isNotEmpty()) {
+            val finalTitle = trimmedTitle.ifEmpty { "Untitled Note" }
+            val newOrUpdatedNote = existingNote?.copy(
+                title = finalTitle,
+                content = trimmedContent,
+                subjectId = selectedSubject?.id,
+                subjectCode = selectedSubject?.code,
+                subjectName = selectedSubject?.name,
+                subjectColor = selectedSubject?.color,
+                timestamp = System.currentTimeMillis()
+            ) ?: NoteEntity(
+                title = finalTitle,
+                content = trimmedContent,
+                subjectId = selectedSubject?.id,
+                subjectCode = selectedSubject?.code,
+                subjectName = selectedSubject?.name,
+                subjectColor = selectedSubject?.color,
+                timestamp = System.currentTimeMillis()
+            )
 
-                ExposedDropdownMenuBox(
-                    expanded = dropdownExpanded,
-                    onExpandedChange = { dropdownExpanded = !dropdownExpanded }
-                ) {
-                    OutlinedTextField(
-                        value = if (selectedSubject != null) "${selectedSubject!!.name} (${selectedSubject!!.code})" else "General Note (No Course)",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Category / Course") },
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(
-                        expanded = dropdownExpanded,
-                        onDismissRequest = { dropdownExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("General Note (No Course)") },
-                            onClick = {
-                                selectedSubject = null
-                                dropdownExpanded = false
-                            }
+            if (existingNote == null) {
+                onAddNote(newOrUpdatedNote)
+            } else {
+                onUpdateNote(newOrUpdatedNote)
+            }
+        }
+        onClose()
+    }
+
+    BackHandler {
+        handleSaveAndExit()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                title = { },
+                navigationIcon = {
+                    IconButton(onClick = { handleSaveAndExit() }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back and Save"
                         )
-                        subjects.forEach { s ->
-                            DropdownMenuItem(
-                                text = { Text("${s.name} (${s.code})") },
-                                onClick = {
-                                    selectedSubject = s
-                                    dropdownExpanded = false
-                                }
+                    }
+                },
+                actions = {
+                    if (existingNote != null) {
+                        IconButton(onClick = {
+                            onDeleteNote(existingNote)
+                            onClose()
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete Note",
+                                tint = MaterialTheme.colorScheme.error
                             )
                         }
                     }
-                }
-
-                OutlinedTextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    label = { Text("Content") },
-                    minLines = 4,
-                    maxLines = 8,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (title.isNotBlank() || content.isNotBlank()) {
-                        val finalTitle = title.ifBlank { "Untitled Note" }
-                        val newNote = note?.copy(
-                            title = finalTitle,
-                            content = content,
-                            subjectId = selectedSubject?.id,
-                            subjectCode = selectedSubject?.code,
-                            subjectName = selectedSubject?.name,
-                            subjectColor = selectedSubject?.color,
-                            timestamp = System.currentTimeMillis()
-                        ) ?: NoteEntity(
-                            title = finalTitle,
-                            content = content,
-                            subjectId = selectedSubject?.id,
-                            subjectCode = selectedSubject?.code,
-                            subjectName = selectedSubject?.name,
-                            subjectColor = selectedSubject?.color,
-                            timestamp = System.currentTimeMillis()
+                    IconButton(onClick = { handleSaveAndExit() }) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Save Note",
+                            tint = MaterialTheme.colorScheme.primary
                         )
-                        onSave(newNote)
                     }
                 },
-                enabled = title.isNotBlank() || content.isNotBlank()
-            ) {
-                Text(if (note == null) "Save" else "Update", fontSize = fontSizes.bodyMedium.sp)
-            }
-        },
-        dismissButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (note != null && onDelete != null) {
-                    TextButton(onClick = { onDelete(note) }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error, fontSize = fontSizes.bodyMedium.sp)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Surface(
+                    onClick = { dropdownExpanded = true },
+                    shape = RoundedCornerShape(50),
+                    color = selectedSubject?.color?.let { Color(it).copy(alpha = 0.2f) }
+                        ?: MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(
+                        1.dp,
+                        selectedSubject?.color?.let { Color(it) }
+                            ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DateRange,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = selectedSubject?.color?.let { Color(it) }
+                                ?: MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = selectedSubject?.let { "${it.name} (${it.code})" } ?: "General Note",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = selectedSubject?.color?.let { Color(it) }
+                                ?: MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                    Spacer(Modifier.weight(1f))
                 }
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel", fontSize = fontSizes.bodyMedium.sp)
+
+                DropdownMenu(
+                    expanded = dropdownExpanded,
+                    onDismissRequest = { dropdownExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("General Note (No Course)") },
+                        onClick = {
+                            selectedSubject = null
+                            dropdownExpanded = false
+                        }
+                    )
+                    subjects.forEach { s ->
+                        DropdownMenuItem(
+                            text = { Text("${s.name} (${s.code})") },
+                            onClick = {
+                                selectedSubject = s
+                                dropdownExpanded = false
+                            }
+                        )
+                    }
                 }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                TextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    placeholder = {
+                        Text(
+                            "Title",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            )
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    ),
+                    singleLine = false,
+                    maxLines = 3,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                TextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    placeholder = {
+                        Text(
+                            "Note",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            )
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                        color = MaterialTheme.colorScheme.onBackground
+                    ),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f)
+                )
             }
         }
-    )
+    }
 }
 
 @Composable
