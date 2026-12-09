@@ -5,15 +5,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,7 +60,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -85,11 +88,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.monayem.crono.data.AppDatabase
 import com.monayem.crono.data.ClassTestEntry
 import com.monayem.crono.data.ExamEntry
@@ -102,6 +108,7 @@ import com.monayem.crono.ui.schedule.ScheduleViewModel
 import com.monayem.crono.ui.schedule.ScheduleViewModelFactory
 import com.monayem.crono.ui.theme.CronoTheme
 import com.monayem.crono.ui.theme.LocalFontSizes
+import com.monayem.crono.ui.theme.ThemeManager
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -114,7 +121,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(R.style.Theme_Crono)
+        installSplashScreen()
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             CronoTheme {
@@ -144,7 +152,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     viewModel: ScheduleViewModel,
@@ -183,7 +191,7 @@ fun MainScreen(
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(10000)
+            delay(10000L)
             currentTime = Calendar.getInstance()
         }
     }
@@ -197,9 +205,11 @@ fun MainScreen(
             try {
                 val ctDate = sdf.parse(ct.date)!!
                 val today = sdf.parse(todayDateStr)!!
-                ctDate.before(today) || if (ct.date == todayDateStr) isTimePassed(ct.startTime, currentTime)
-                else false
-            } catch (e: Exception) {
+                ctDate.before(today) || (ct.date == todayDateStr && isTimePassed(
+                    ct.startTime,
+                    currentTime
+                ))
+            } catch (_: Exception) {
                 false
             }
         }
@@ -223,7 +233,7 @@ fun MainScreen(
                     0
                 ); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 null
             }
         }.sorted()
@@ -253,19 +263,33 @@ fun MainScreen(
 
     Scaffold(
         topBar = {
-            if (!isNoteEditorOpen) {
+            if (!isNoteEditorOpen && selectedTab != 3) {
                 TopAppBar(
-                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    windowInsets = TopAppBarDefaults.windowInsets,
                     title = {
-                        Column {
-                            Text(displayTitle, style = MaterialTheme.typography.titleLarge)
-                            if (selectedTab == 0 && isExamMode && exams.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_crono_logo),
+                                contentDescription = "Crono Logo",
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
                                 Text(
-                                    "EXAM ROUTINE ACTIVE",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
+                                    displayTitle,
+                                    style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
+                                if (selectedTab == 0 && isExamMode && exams.isNotEmpty()) {
+                                    Text(
+                                        "EXAM ROUTINE ACTIVE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -274,139 +298,197 @@ fun MainScreen(
         },
         bottomBar = {
             if (!isNoteEditorOpen) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 8.dp
-                ) {
-                    val isHomeActive = selectedTab == 0
-                    val hasExams = exams.isNotEmpty()
+                Column {
+                    androidx.compose.material3.HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    )
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 8.dp
+                    ) {
+                        val isHomeActive = selectedTab == 0
+                        val hasExams = exams.isNotEmpty()
 
-                    val slot1Icon = when {
-                        !isHomeActive || !hasExams -> Icons.Default.Home
-                        !isExamMode -> Icons.Default.DateRange
-                        else -> Icons.AutoMirrored.Filled.List
+                        val slot1Icon = when {
+                            !isHomeActive || !hasExams -> Icons.Default.Home
+                            !isExamMode -> Icons.Default.DateRange
+                            else -> Icons.AutoMirrored.Filled.List
+                        }
+
+                        val slot1Label = when {
+                            !isHomeActive || !hasExams -> "Home"
+                            !isExamMode -> "Exam"
+                            else -> "Class"
+                        }
+
+                        NavigationBarItem(
+                            selected = isHomeActive,
+                            onClick = {
+                                if (!isHomeActive) {
+                                    selectedTab = 0
+                                } else if (hasExams) {
+                                    val newMode = !isExamMode
+                                    isExamMode = newMode
+                                    ExamModePreferenceManager.setExamMode(context, newMode)
+                                }
+                            },
+                            icon = {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (isHomeActive) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(24.dp)
+                                                .height(2.dp)
+                                                .background(
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    shape = RoundedCornerShape(1.dp)
+                                                )
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    } else {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                    }
+                                    Icon(
+                                        imageVector = slot1Icon,
+                                        contentDescription = slot1Label,
+                                        tint = if (isHomeActive) MaterialTheme.colorScheme.primary else Color.Gray
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = slot1Label,
+                                    color = if (isHomeActive) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    fontWeight = if (isHomeActive) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = Color.Gray,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedTextColor = Color.Gray,
+                                indicatorColor = Color.Transparent
+                            )
+                        )
+
+                        NavigationBarItem(
+                            selected = false,
+                            onClick = {
+                                context.startActivity(Intent(context, SecondActivity::class.java))
+                            },
+                            icon = {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Settings,
+                                        contentDescription = "Settings",
+                                        tint = Color.Gray
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "Settings",
+                                    color = Color.Gray,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = Color.Gray,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedTextColor = Color.Gray,
+                                indicatorColor = Color.Transparent
+                            )
+                        )
+
+                        val isNotesActive = selectedTab == 2
+                        NavigationBarItem(
+                            selected = isNotesActive,
+                            onClick = { selectedTab = 2 },
+                            icon = {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (isNotesActive) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(24.dp)
+                                                .height(2.dp)
+                                                .background(
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    shape = RoundedCornerShape(1.dp)
+                                                )
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    } else {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Notes",
+                                        tint = if (isNotesActive) MaterialTheme.colorScheme.primary else Color.Gray
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "Notes",
+                                    color = if (isNotesActive) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    fontWeight = if (isNotesActive) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = Color.Gray,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedTextColor = Color.Gray,
+                                indicatorColor = Color.Transparent
+                            )
+                        )
+
+                        val isAboutActive = selectedTab == 3
+                        NavigationBarItem(
+                            selected = isAboutActive,
+                            onClick = { selectedTab = 3 },
+                            icon = {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (isAboutActive) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(24.dp)
+                                                .height(2.dp)
+                                                .background(
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    shape = RoundedCornerShape(1.dp)
+                                                )
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    } else {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = "About",
+                                        tint = if (isAboutActive) MaterialTheme.colorScheme.primary else Color.Gray
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "About",
+                                    color = if (isAboutActive) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    fontWeight = if (isAboutActive) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = Color.Gray,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedTextColor = Color.Gray,
+                                indicatorColor = Color.Transparent
+                            )
+                        )
                     }
-
-                    val slot1Label = when {
-                        !isHomeActive || !hasExams -> "Home"
-                        !isExamMode -> "Exam"
-                        else -> "Class"
-                    }
-
-                    NavigationBarItem(
-                        selected = isHomeActive,
-                        onClick = {
-                            if (!isHomeActive) {
-                                selectedTab = 0
-                            } else if (hasExams) {
-                                val newMode = !isExamMode
-                                isExamMode = newMode
-                                ExamModePreferenceManager.setExamMode(context, newMode)
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = slot1Icon,
-                                contentDescription = slot1Label,
-                                tint = if (isHomeActive) MaterialTheme.colorScheme.primary else Color.Gray
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = slot1Label,
-                                color = if (isHomeActive) MaterialTheme.colorScheme.primary else Color.Gray,
-                                fontWeight = if (isHomeActive) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = Color.Gray,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            unselectedTextColor = Color.Gray,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    )
-
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = {
-                            context.startActivity(Intent(context, SecondActivity::class.java))
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Settings",
-                                tint = Color.Gray
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = "Settings",
-                                color = Color.Gray,
-                                fontWeight = FontWeight.Normal
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = Color.Gray,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            unselectedTextColor = Color.Gray
-                        )
-                    )
-
-                    val isNotesActive = selectedTab == 2
-                    NavigationBarItem(
-                        selected = isNotesActive,
-                        onClick = { selectedTab = 2 },
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Notes",
-                                tint = if (isNotesActive) MaterialTheme.colorScheme.primary else Color.Gray
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = "Notes",
-                                color = if (isNotesActive) MaterialTheme.colorScheme.primary else Color.Gray,
-                                fontWeight = if (isNotesActive) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = Color.Gray,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            unselectedTextColor = Color.Gray,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    )
-
-                    val isAboutActive = selectedTab == 3
-                    NavigationBarItem(
-                        selected = isAboutActive,
-                        onClick = { selectedTab = 3 },
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = "About",
-                                tint = if (isAboutActive) MaterialTheme.colorScheme.primary else Color.Gray
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = "About",
-                                color = if (isAboutActive) MaterialTheme.colorScheme.primary else Color.Gray,
-                                fontWeight = if (isAboutActive) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = Color.Gray,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            unselectedTextColor = Color.Gray,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    )
                 }
             }
         }
@@ -435,16 +517,16 @@ fun MainScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
-                                .padding(16.dp)
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
                         ) {
                             if (isExamMode && exams.isNotEmpty()) {
                                 Text(
                                     "Exam Routine",
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(bottom = 16.dp)
+                                    modifier = Modifier.padding(bottom = 8.dp)
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     exams.forEach { (subject, exam) ->
                                         ExamCard(
                                             subject,
@@ -489,7 +571,7 @@ fun MainScreen(
                                         }
                                     }
                                     if (classTests.isNotEmpty()) {
-                                        Spacer(Modifier.height(12.dp))
+                                        Spacer(Modifier.height(6.dp))
                                     }
                                 }
 
@@ -504,14 +586,14 @@ fun MainScreen(
                                             onDetailsClick = { selectedSubjectDetails = it }
                                         )
                                     }
-                                    Spacer(Modifier.height(16.dp))
+                                    Spacer(Modifier.height(8.dp))
                                 }
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.Center
                                 ) { SegmentedButton(isShortView, onToggle = { isShortView = it }) }
-                                Spacer(Modifier.height(16.dp))
+                                Spacer(Modifier.height(8.dp))
 
                                 val currentDay =
                                     SimpleDateFormat("EEEE", Locale.US).format(currentTime.time).uppercase()
@@ -523,7 +605,7 @@ fun MainScreen(
                                 } else {
                                     LazyRow(
                                         horizontalArrangement = if (isShortView) Arrangement.Center else Arrangement.spacedBy(
-                                            16.dp
+                                            8.dp
                                         ),
                                         modifier = if (isShortView) Modifier.fillMaxWidth() else Modifier
                                     ) {
@@ -602,7 +684,7 @@ fun NotesScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 2.dp)
         ) {
             TabRow(
                 selectedTabIndex = selectedFilterTab,
@@ -627,7 +709,7 @@ fun NotesScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             if (filteredNotes.isEmpty()) {
                 Box(
@@ -645,9 +727,11 @@ fun NotesScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = if (selectedFilterTab == 1) "No general notes yet"
-                            else if (selectedFilterTab == 2) "No class notes yet"
-                            else "No notes saved yet",
+                            text = when (selectedFilterTab) {
+                                1 -> "No general notes yet"
+                                2 -> "No class notes yet"
+                                else -> "No notes saved yet"
+                            },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = fontSizes.bodyLarge.sp
                         )
@@ -661,7 +745,7 @@ fun NotesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(bottom = 80.dp)
                 ) {
                     items(filteredNotes, key = { it.id }) { note ->
@@ -998,47 +1082,75 @@ fun NoteEditorScreen(
 
 @Composable
 fun AboutScreen() {
+    val context = LocalContext.current
+    val themeManager = remember { ThemeManager.getInstance(context) }
+    var themeSettings by remember { mutableStateOf(themeManager.getSettings()) }
+
+    var showModeDialog by remember { mutableStateOf(false) }
+    var showStyleDialog by remember { mutableStateOf(false) }
+    var showVersionDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+
+    val modeLabels =
+        mapOf("SYSTEM" to "System Default", "DARK" to "Dark Mode", "WHITE" to "White Mode")
+    val styleLabels = mapOf(
+        "MATERIAL3" to "Material 3",
+        "NEUMORPH" to "Realistic Neumorph",
+        "MINIMAL_COUNTDOWN" to "Minimal Countdown",
+        "CYBERPUNK" to "Cyberpunk Neon",
+        "CLASSIC_PAPER" to "Classic Paper"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.padding(bottom = 16.dp)
+            color = Color.White,
+            shape = CircleShape,
+            shadowElevation = 4.dp
         ) {
-            Box(modifier = Modifier.padding(24.dp)) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(56.dp)
+            Box(modifier = Modifier.padding(12.dp)) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_crono_logo),
+                    contentDescription = "Crono Logo",
+                    modifier = Modifier.size(68.dp)
                 )
             }
         }
         Text(
             text = "Crono",
-            style = MaterialTheme.typography.headlineLarge,
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Black,
             color = MaterialTheme.colorScheme.onBackground
         )
-        Text(
-            text = "Version 3.0",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-        )
+
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .clickable { showVersionDialog = true }
+        ) {
+            Text(
+                text = "Version 4.0 • Tap for What's New",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(14.dp)
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -1049,6 +1161,376 @@ fun AboutScreen() {
                 )
             }
         }
+
+        // Developer Profile Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(14.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Developer Profile",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Monayem Hossain",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Android Developer, Web Developer & CSE Student",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                "https://github.com/Monayem-Hossain/Crono-App".toUri()
+                            )
+                            context.startActivity(intent)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("GitHub", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Button(
+                        onClick = {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                "https://www.linkedin.com/in/monayem-hossain-235699243".toUri()
+                            )
+                            context.startActivity(intent)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("LinkedIn", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        val intent = Intent(
+                            Intent.ACTION_SENDTO,
+                            "mailto:monayamhossain2018@gmail.com?subject=Contact%20Crono%20Developer".toUri()
+                        )
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Contact Developer", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
+        // Support & Feedback Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(14.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Support & Feedback",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(
+                            Intent.ACTION_SENDTO,
+                            "mailto:monayamhossain2018@gmail.com?subject=Bug%20Report%20/%20Feature%20Request%20-%20Crono%20v4.0".toUri()
+                        )
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Report a Bug / Request Feature")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val sendIntent = Intent().apply {
+                            action = Intent.ACTION_SEND
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Check out Crono v4.0 - A modern academic schedule and routine manager for students! GitHub: https://github.com/Monayem-Hossain/Crono-App"
+                            )
+                            type = "text/plain"
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Share Crono App"))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Share App")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            "https://github.com/Monayem-Hossain/Crono-App".toUri()
+                        )
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Rate / Star on GitHub")
+                }
+            }
+        }
+
+        // Card 1: Theme Mode Selection
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showModeDialog = true },
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(14.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "Theme Mode",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = modeLabels[themeSettings.mode] ?: "System Default",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Change Mode",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        // Card 2: Theme Style Selection
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showStyleDialog = true },
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(14.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "Theme Style",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = styleLabels[themeSettings.themeStyle] ?: "Material 3",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Change Style",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        // Legal & Technical Footer Card
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showPrivacyDialog = true },
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                    alpha = 0.3f
+                )
+            ),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Privacy Policy & Legal Info",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Built with Kotlin, Jetpack Compose & Material 3",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+
+    if (showVersionDialog) {
+        AlertDialog(
+            onDismissRequest = { showVersionDialog = false },
+            title = { Text("What's New in Crono v4.0") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("• Build Number: 400 (Stable Release)")
+                    Text("• Release Date: May 2024")
+                    Text("• Added 5 unique theme styles (Material 3, Neumorph, Minimal, Cyberpunk, Paper)")
+                    Text("• Added support for Dark & White modes across all themes")
+                    Text("• Enhanced Developer Profile & Support links")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showVersionDialog = false }) {
+                    Text("Awesome")
+                }
+            }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text("Privacy Policy") },
+            text = {
+                Text("All your schedules, notes, and academic data are stored 100% locally on your device in an encrypted Room database. No personal data is collected, tracked, or uploaded to any external servers.")
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
+    if (showModeDialog) {
+        AlertDialog(
+            onDismissRequest = { showModeDialog = false },
+            title = { Text("Select Theme Mode") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        "SYSTEM" to "System Default",
+                        "DARK" to "Dark Mode",
+                        "WHITE" to "White Mode"
+                    ).forEach { (key, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    themeManager.saveMode(key)
+                                    themeSettings = themeSettings.copy(mode = key)
+                                    showModeDialog = false
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = themeSettings.mode == key,
+                                onClick = {
+                                    themeManager.saveMode(key)
+                                    themeSettings = themeSettings.copy(mode = key)
+                                    showModeDialog = false
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showModeDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showStyleDialog) {
+        AlertDialog(
+            onDismissRequest = { showStyleDialog = false },
+            title = { Text("Select Theme Style") },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    styleLabels.forEach { (key, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    themeManager.saveThemeStyle(key)
+                                    themeSettings = themeSettings.copy(themeStyle = key)
+                                    showStyleDialog = false
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = themeSettings.themeStyle == key,
+                                onClick = {
+                                    themeManager.saveThemeStyle(key)
+                                    themeSettings = themeSettings.copy(themeStyle = key)
+                                    showStyleDialog = false
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showStyleDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -1220,7 +1702,7 @@ fun CTCard(
                 val entry =
                     allScheduleEntries.find { it.subjectId == subject.id && it.dayOfWeek.uppercase() == dayOfWeek }
                 if (entry != null) "${entry.startTime} - ${entry.endTime}" else ""
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 ""
             }
         }
@@ -1250,7 +1732,7 @@ fun CTCard(
                 diffDays == 0 -> "Today"
                 else -> "${diffDays}d"
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             "CT"
         }
     }
