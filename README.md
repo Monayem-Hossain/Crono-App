@@ -36,14 +36,6 @@
 
 ---
 
-## 📸 Screenshots
-
-| Daily Schedule View | Manage Courses & Routine | Class Tests & Exams | Settings & Customization |
-|:-------------------:|:------------------------:|:-------------------:|:------------------------:|
-| *(Add Screenshot)*  |    *(Add Screenshot)*    | *(Add Screenshot)*  |    *(Add Screenshot)*    |
-
----
-
 ## 🛠️ Architecture & Tech Stack
 
 Crono follows modern Android development practices and the **MVVM (Model-View-ViewModel)** architectural pattern with Kotlin Coroutines and Flow for reactive data streams.
@@ -114,7 +106,7 @@ com.monayem.crono
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/Crono.git
+   git clone https://github.com/Monayem-Hossain/Crono.git
    cd Crono
    ```
 
@@ -191,10 +183,16 @@ This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) f
 
 ## 👤 Author
 
-Developed with ❤️ by **Monayem**.
+Developed with ❤️ by **Monayem Hossain**.
 
-- GitHub: [@YOUR_GITHUB_USERNAME](https://github.com/YOUR_GITHUB_USERNAME)
-- Email: `your.email@example.com`
+- GitHub: [@Monayem Hossain](https://github.com/Monayem-Hossain)
+- Email: `monayamhossain2018@gmail.com`
+
+---
+
+## 🤖 Acknowledgements
+
+**Crono** was fully architected, designed, and manually tested by **Monayem Hossain**, with **Google Gemini** acting as the coding partner to implement the logic and features.
 
 ---
 
