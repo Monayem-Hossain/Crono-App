@@ -78,8 +78,14 @@ interface ScheduleDao {
     @Query("SELECT * FROM subjects WHERE scheduleId = :scheduleId")
     fun getSubjects(scheduleId: Int): Flow<List<Subject>>
 
+    @Query("SELECT * FROM subjects WHERE scheduleId = :scheduleId")
+    suspend fun getSubjectsSync(scheduleId: Int): List<Subject>
+
     @Query("SELECT * FROM schedule_entries")
     fun getAllScheduleEntries(): Flow<List<ScheduleEntry>>
+
+    @Query("SELECT * FROM schedule_entries")
+    suspend fun getAllScheduleEntriesSync(): List<ScheduleEntry>
 
     @Query("SELECT * FROM exam_entries")
     fun getAllExamEntries(): Flow<List<ExamEntry>>
@@ -92,6 +98,18 @@ interface ScheduleDao {
 
     @Query("SELECT * FROM schedule_entries WHERE subjectId = :subjectId")
     fun getScheduleEntries(subjectId: Int): Flow<List<ScheduleEntry>>
+
+    @Query("SELECT * FROM assignments ORDER BY dueDate ASC")
+    fun getAllAssignments(): Flow<List<AssignmentEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAssignment(assignment: AssignmentEntity): Long
+
+    @Update
+    suspend fun updateAssignment(assignment: AssignmentEntity)
+
+    @Delete
+    suspend fun deleteAssignment(assignment: AssignmentEntity)
 
     @Query("DELETE FROM schedule_entries WHERE subjectId = :subjectId")
     suspend fun deleteScheduleEntriesForSubject(subjectId: Int)

@@ -1,6 +1,7 @@
-# Crono ⏱️ - Academic Schedule & Routine Manager
+# Crono ⏱️ - Academic Schedule & Routine Manager (v5.6)
 
 [![Android Platform](https://img.shields.io/badge/Platform-Android-green.svg?style=flat-square&logo=android)](https://www.android.com)
+[![Version](https://img.shields.io/badge/Version-5.6-blue.svg?style=flat-square)](https://github.com/Monayem-Hossain/Crono-App)
 [![Min SDK](https://img.shields.io/badge/Min%20SDK-24%20(Android%207.0)-brightgreen.svg?style=flat-square)](https://developer.android.com)
 [![Target SDK](https://img.shields.io/badge/Target%20SDK-34%20(Android%2014)-blue.svg?style=flat-square)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple.svg?style=flat-square&logo=kotlin)](https://kotlinlang.org)
@@ -8,55 +9,76 @@
 [![Room Database](https://img.shields.io/badge/Storage-Room%202.8.5-red.svg?style=flat-square)](https://developer.android.com/training/data-storage/room)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
-**Crono** is a modern, native Android application designed to help students seamlessly manage their academic routines, weekly class schedules, upcoming exams, and class tests (CTs). Built using **Jetpack Compose**, **Material 3**, **Room Database**, and **WorkManager**, Crono ensures students stay organized and never miss a class or exam.
+**Crono** is a modern, native Android application built with **Jetpack Compose**, **Material 3**, and **Room Database** designed to help students seamlessly manage their weekly class routines, upcoming exams, class tests (CTs), assignments, and notes.
 
 ---
 
-## 🌟 Key Features
+## 🌟 Core Features (v5.6)
 
-- 📅 **Weekly Timetable & Schedule Management**:
-    - Interactive daily routine view organized by day of the week.
-    - Color-coded course cards displaying course code, instructor, room number, and time slot.
-    - Quick toggle between compact and expanded schedule views.
-    - Instant details modal for each subject and class entry.
+### 🏠 Home Screen Dashboard
+- **Top Assessment Cards**:
+  - Split or full-width upcoming **CT & Exam** cards featuring remaining days countdown (`3d`, `1d`, `Today`) and exam time (`12:00 - 14:00`).
+  - Displays course titles cleanly without course code clutter.
+  - Tapping the **CT** card opens a popup displaying all upcoming class tests.
+  - Tapping the **Exam** card triggers no popup, preventing accidental modal overlays.
+- **Exam Routine & Schedule Views**:
+  - Seamless toggle between regular **Class Schedule** and **Exam Routine** mode.
+  - Selected schedule mode persists across app restarts via `SharedPreferences`.
+  - Tapping any course card in the Exam Routine opens course-specific details (Course Code, Instructor, Room, Note).
+- **Streamlined Home UX**:
+  - Cleaned-up layout without clutter (no Home add-task FAB).
 
-- 📝 **Class Test (CT) & Exam Tracker**:
-    - Track upcoming class tests and terminal exams.
-    - Status management for class tests (pending vs. confirmed/completed).
-    - Consolidated view of all scheduled assessments sorted chronologically.
+### 📋 Tasks & Deadline Hub
+- **Flexible Task Entry**:
+  - Supports tasks with optional title/topic or course-linked tasks (which automatically display full course names as headers).
+  - Categorization into **Assignments**, **Projects**, and **Presentations**.
+- **Slim Two-Row Card Design**:
+  - Compact two-row card displaying status icon, remaining time, type tag, and priority dot.
+- **Live Due Date & Overdue Logic**:
+  - Evaluates task due dates dynamically on recomposition (`remain Xd`, `Due today`, `🔴 OVERDUE`).
+  - Auto-fills current year when entering partial dates (e.g., `12-12` -> `12-12-2025`).
+- **3-Tier Smart Priority Ordering**:
+  - Automatically sorts tasks into Tier 1 (Active/Remaining), Tier 2 (Overdue/Incomplete), and Tier 3 (Completed).
+  - Automatically escalates priority of overdue tasks (<= 2 days overdue) to High priority.
+- **Interactive Detail Popup**:
+  - Tapping any task card opens a detailed view with quick **Edit** and **Complete** buttons.
 
-- 🔔 **Smart Automated Background Notifications**:
-    - Integrated with **WorkManager** (`CTWorker`) executing periodic checks every 15 minutes.
-    - High-priority system notifications for upcoming class tests on test day.
-    - Interactive confirmation notifications post-test to update test status.
-
-- 🎨 **Dynamic UI & Font Customization**:
-    - Built with **Material 3** dynamic themes and custom color palettes.
-    - Dynamic font scaling controls via `FontSettingsManager`.
+### ℹ️ Redesigned About Screen & Action Hub
+- **Clean Header**:
+  - Minimalist top layout featuring only the app logo, app name (**Crono**), and version pill (**Version 5.6**).
+- **Slim Navigation Cards**:
+  1. **Developer Profile & Support**: Dedicated screen displaying developer info (Monayem Hossain), **GitHub**, **Email**, and **LinkedIn** action buttons, plus **Support & Feedback** controls (Report Bug / Feature Request, Share App, Rate on GitHub).
+  2. **Theme Customization**: Tailor **Theme Mode** (`Dark`, `White`/`Light`, `Device`/System) and **Theme Palette Style** (`Material 3`, `Neumorph`, `Cyberpunk Neon`, etc.), persisted via `ThemeManager`.
+  3. **Data Import / Export**: Dual-format JSON backup and restore suite (see details below).
+  4. **Privacy Policy & Legal Info**: Details 100% local database storage and open-source license information.
 
 ---
 
-## 🛠️ Architecture & Tech Stack
+## 🔄 Dual-Format Data Import & Export
 
-Crono follows modern Android development practices and the **MVVM (Model-View-ViewModel)** architectural pattern with Kotlin Coroutines and Flow for reactive data streams.
+Crono v5.6 features a powerful data transfer engine supporting two JSON formats:
 
-```mermaid
-graph TD
-    A[UI Layer: Jetpack Compose / Material 3] --> B[ViewModel: ScheduleViewModel]
-    B --> C[Data Layer: ScheduleDao]
-    C --> D[(Room Database: AppDatabase)]
-    E[Background: WorkManager / CTWorker] --> C
-    E --> F[CTNotificationManager]
-```
+1. **Full Backup JSON**:
+   - Serializes the entire app database (`schedules`, `subjects`, `scheduleEntries`, `examEntries`, `classTestEntries`, `assignments`, `notes`) into a single versioned backup file.
+   - Features **Copy JSON** (copies to clipboard) and **Share / Save JSON** (Android share sheet) actions.
+   - Prompts a confirmation dialog before restoring data.
 
-### Core Technologies
+2. **Section Schedule JSON**:
+   - Imports section schedule JSON files (e.g. `{"section_62_D": { "courses": [...], "routine": [...] }}`).
+   - Automatically maps section keys into course `note` fields and imports routine entries into the schedule, avoiding duplicate entries on re-import.
 
-- **Language**: [Kotlin](https://kotlinlang.org/) (2.2.10)
-- **UI Framework**: [Jetpack Compose](https://developer.android.com/jetpack/compose) + [Material 3](https://m3.material.io/)
-- **Database**: [Room Database](https://developer.android.com/training/data-storage/room) (2.8.5) with [KSP](https://kotlinlang.org/docs/ksp-overview.html) (2.3.6)
-- **Background Tasks**: [Android WorkManager](https://developer.android.com/topic/libraries/architecture/workmanager) (2.9.0)
-- **Asynchronous Flow**: Kotlin Coroutines & `StateFlow`
-- **Build System**: Gradle (AGP 9.4.1) using Kotlin DSL & Version Catalogs (`libs.versions.toml`)
+---
+
+## 🛠️ Tech Stack & Architecture
+
+Crono follows modern Android development standards using the **MVVM (Model-View-ViewModel)** pattern with Kotlin Coroutines and `StateFlow`.
+
+- **Language**: Kotlin 2.2.10
+- **UI Framework**: Jetpack Compose + Material 3
+- **Database**: Room Database 2.8.5 with KSP 2.3.6
+- **Architecture**: MVVM with `StateFlow` reactive streams
+- **Preferences**: SharedPreferences for persistent theme and view settings
+- **Build System**: Gradle AGP 9.4.1 using Kotlin DSL
 
 ---
 
@@ -64,31 +86,29 @@ graph TD
 
 ```text
 com.monayem.crono
-├── CronoApp.kt                   # Application subclass initializing background workers
-├── MainActivity.kt               # Main dashboard displaying weekly schedule & reminders
-├── SecondActivity.kt             # Management hub for courses, schedules, exams & CTs
-├── CTWorker.kt                   # WorkManager CoroutineWorker for periodic CT checks
-├── CTNotificationManager.kt      # Channel and notification builder for CT alerts
+├── CronoApp.kt                   # Application entry point
+├── MainActivity.kt               # Dashboard, Home screen, Timetable, About screen & Dialogs
+├── SecondActivity.kt             # Management hub for Tasks, Courses, Exams & CTs
 │
-├── data/                         # Persistence layer (Room DB)
+├── data/                         # Persistence & Data Layer
 │   ├── AppDatabase.kt            # Room Database singleton
-│   ├── ScheduleDao.kt            # Data Access Object for entities and queries
+│   ├── ScheduleDao.kt            # Data Access Object for Room queries
 │   ├── Subject.kt                # Course/Subject Entity
 │   ├── ScheduleEntry.kt          # Timetable Slot Entity
 │   ├── ClassTestEntry.kt         # Class Test Entity
 │   ├── ExamEntry.kt              # Exam Entry Entity
-│   ├── ScheduleRelations.kt      # Relation data classes (1-to-many)
-│   └── TimeUtils.kt              # Utility methods for date/time parsing & validation
+│   ├── AssignmentEntity.kt       # Task/Assignment Entity
+│   ├── NoteEntity.kt             # Note Entity
+│   ├── JsonImportExportManager.kt# Dual-format JSON Backup/Restore Engine
+│   └── TimeUtils.kt              # Date and time formatting helpers
 │
-└── ui/                           # UI Layer (Jetpack Compose)
+└── ui/                           # UI & Theme Layer
     ├── schedule/
-    │   ├── ScheduleViewModel.kt  # State holder for schedule & assessments
-    │   └── EditSchedulePopup.kt  # Schedule entry dialog
+    │   └── ScheduleViewModel.kt  # ViewModel managing app state & database flows
     └── theme/
-        ├── Color.kt              # App color palettes
-        ├── FontSettings.kt       # Dynamic font sizing preferences
-        ├── Theme.kt              # Material3 Theme configuration
-        └── Type.kt               # Typography definition
+        ├── Color.kt              # Theme color palettes
+        ├── Theme.kt              # Material 3 Theme setup
+        └── ThemeManager.kt       # Theme mode & style persistence
 ```
 
 ---
@@ -97,103 +117,42 @@ com.monayem.crono
 
 ### Prerequisites
 
-- **Android Studio**: Koala / Ladybug or newer (2024.1+)
-- **JDK**: JDK 17 or higher
-- **Android SDK**: API Level 34 (Build Tools 34.0.0+)
-- **Gradle**: 8.x+ (managed via Gradle Wrapper)
+- **Android Studio**: Koala / Ladybug or newer
+- **JDK**: JDK 17+
+- **Android SDK**: API Level 34 (Android 14)
+- **Min SDK**: API Level 24 (Android 7.0)
 
-### Installation & Building
+### Installation & Build
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/Monayem-Hossain/Crono.git
-   cd Crono
+   git clone https://github.com/Monayem-Hossain/Crono-App.git
+   cd Crono-App
    ```
 
-2. **Open in Android Studio**:
-    - Open Android Studio and select **Open**.
-    - Navigate to the cloned `Crono` project directory and click **OK**.
-
-3. **Build the project**:
-    - Sync Gradle project dependencies.
-    - Build via command line:
-      ```bash
-      ./gradlew assembleDebug
-      ```
-
-4. **Run on Device / Emulator**:
-    - Connect an Android device running API 24+ or launch an emulator.
-    - Run the app via Android Studio or using Gradle:
-      ```bash
-      ./gradlew installDebug
-      ```
-
----
-
-## 🧪 Testing
-
-Run unit tests locally using Gradle:
-
-```bash
-./gradlew test
-```
-
-Run instrumented UI tests on an attached device or emulator:
-
-```bash
-./gradlew connectedAndroidTest
-```
-
----
-
-## ⚙️ Configuration & Permissions
-
-Crono requests the following Android permissions:
-
-- `POST_NOTIFICATIONS` (Android 13+ / API 33+): Required for sending class test reminders and status confirmation notifications.
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome and appreciated! If you would like to contribute:
-
-1. **Fork the Repository**
-2. **Create a Feature Branch**:
+2. **Build debug APK**:
    ```bash
-   git checkout -b feature/AmazingFeature
+   ./gradlew assembleDebug
    ```
-3. **Commit your changes**:
+
+3. **Run Unit Tests**:
    ```bash
-   git commit -m "Add AmazingFeature"
+   ./gradlew test
    ```
-4. **Push to the branch**:
-   ```bash
-   git push origin feature/AmazingFeature
-   ```
-5. **Open a Pull Request**
 
 ---
 
 ## 📄 License
 
-This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
+Distributed under the **MIT License**. See [LICENSE](LICENSE) for more information.
 
----
-
-## 👤 Author
-
-Developed with ❤️ by **Monayem Hossain**.
-
-- GitHub: [@Monayem Hossain](https://github.com/Monayem-Hossain)
-- Email: `monayamhossain2018@gmail.com`
-
----
+----
 
 ## 🤖 Acknowledgements
 
 **Crono** was fully architected, designed, and manually tested by **Monayem Hossain**, with **Google Gemini** acting as the coding partner to implement the logic and features.
 
 ---
-
-> *If you find Crono helpful, please consider giving this repository a ⭐️ on GitHub!*
+- **GitHub**: [@Monayem-Hossain](https://github.com/Monayem-Hossain)
+- **LinkedIn**: [Monayem Hossain](https://www.linkedin.com/in/monayem-hossain-235699243)
+- **Email**: `monayamhossain2018@gmail.com`

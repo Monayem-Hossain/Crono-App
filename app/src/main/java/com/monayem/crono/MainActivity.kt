@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,10 +36,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -50,6 +53,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,10 +101,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import com.monayem.crono.data.AppDatabase
+import com.monayem.crono.data.AssignmentEntity
 import com.monayem.crono.data.ClassTestEntry
 import com.monayem.crono.data.ExamEntry
 import com.monayem.crono.data.ExamModePreferenceManager
+import com.monayem.crono.data.JsonImportExportManager
 import com.monayem.crono.data.NoteEntity
 import com.monayem.crono.data.ScheduleEntry
 import com.monayem.crono.data.Subject
@@ -109,7 +123,10 @@ import com.monayem.crono.ui.schedule.ScheduleViewModelFactory
 import com.monayem.crono.ui.theme.CronoTheme
 import com.monayem.crono.ui.theme.LocalFontSizes
 import com.monayem.crono.ui.theme.ThemeManager
+import com.monayem.crono.ui.theme.ThemeSettings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -168,7 +185,7 @@ fun MainScreen(
     val fontSizes = LocalFontSizes.current
     var isShortView by remember { mutableStateOf(true) }
     var currentTime by remember { mutableStateOf(Calendar.getInstance()) }
-    var selectedSubjectDetails by remember { mutableStateOf<Subject?>(null) }
+    var selectedSubjectDetails by remember { mutableStateOf<Triple<Subject, String, Boolean>?>(null) }
 
     var showCTConfirmation by remember { mutableStateOf<Pair<Subject, ClassTestEntry>?>(null) }
     var showAllCTsDialog by remember { mutableStateOf(showAllCTsInitial.value) }
@@ -181,6 +198,8 @@ fun MainScreen(
 
     val notes by viewModel.allNotes.collectAsState()
     val subjects by viewModel.subjects.collectAsState()
+    val assignments by viewModel.assignments.collectAsState()
+    var showAddAssignmentDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(exams) {
         if (exams.isEmpty() && isExamMode) {
@@ -251,13 +270,12 @@ fun MainScreen(
     val daysUntilExam = examInfo?.first ?: -1
     val isInExamPeriod = examInfo?.second ?: false
     val isExamModeActive = isInExamPeriod || (daysUntilExam in 0..2)
-    val showExamNotification = !isExamModeActive && (daysUntilExam in 3..7)
 
     val displayTitle = when (selectedTab) {
         0 -> if (isExamMode && exams.isNotEmpty()) "Crono" else "Crono"
-        1 -> "Crono"
-        2 -> "Crono"
-        3 -> "Crono"
+        1 -> "Tasks & Deadlines"
+        2 -> "Notes"
+        3 -> "About Crono"
         else -> "Crono"
     }
 
@@ -294,6 +312,20 @@ fun MainScreen(
                         }
                     }
                 )
+            }
+        },
+        floatingActionButton = {
+            if (!isNoteEditorOpen && selectedTab == 1) {
+                FloatingActionButton(
+                    onClick = { showAddAssignmentDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add Task / Deadline",
+                        tint = Color.White
+                    )
+                }
             }
         },
         bottomBar = {
@@ -372,26 +404,58 @@ fun MainScreen(
                             )
                         )
 
+                        val isTasksActive = selectedTab == 1
+                        val pendingTasksCount = assignments.count { !it.isCompleted }
                         NavigationBarItem(
-                            selected = false,
-                            onClick = {
-                                context.startActivity(Intent(context, SecondActivity::class.java))
-                            },
+                            selected = isTasksActive,
+                            onClick = { selectedTab = 1 },
                             icon = {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.Settings,
-                                        contentDescription = "Settings",
-                                        tint = Color.Gray
-                                    )
+                                    if (isTasksActive) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(24.dp)
+                                                .height(2.dp)
+                                                .background(
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    shape = RoundedCornerShape(1.dp)
+                                                )
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    } else {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                    }
+                                    Box {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = "Tasks",
+                                            tint = if (isTasksActive) MaterialTheme.colorScheme.primary else Color.Gray
+                                        )
+                                        if (pendingTasksCount > 0) {
+                                            Surface(
+                                                color = Color(0xFFEF4444),
+                                                shape = CircleShape,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = 6.dp, y = (-4).dp)
+                                            ) {
+                                                Text(
+                                                    text = if (pendingTasksCount > 99) "99+" else "$pendingTasksCount",
+                                                    color = Color.White,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             },
                             label = {
                                 Text(
-                                    text = "Settings",
-                                    color = Color.Gray,
-                                    fontWeight = FontWeight.Normal
+                                    text = "Tasks",
+                                    color = if (isTasksActive) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    fontWeight = if (isTasksActive) FontWeight.Bold else FontWeight.Normal
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
@@ -435,6 +499,37 @@ fun MainScreen(
                                     text = "Notes",
                                     color = if (isNotesActive) MaterialTheme.colorScheme.primary else Color.Gray,
                                     fontWeight = if (isNotesActive) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = Color.Gray,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedTextColor = Color.Gray,
+                                indicatorColor = Color.Transparent
+                            )
+                        )
+
+                        NavigationBarItem(
+                            selected = false,
+                            onClick = {
+                                context.startActivity(Intent(context, SecondActivity::class.java))
+                            },
+                            icon = {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Settings,
+                                        contentDescription = "Settings",
+                                        tint = Color.Gray
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "Manage",
+                                    color = Color.Gray,
+                                    fontWeight = FontWeight.Normal
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
@@ -519,7 +614,306 @@ fun MainScreen(
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp, vertical = 4.dp)
                         ) {
-                            if (isExamMode && exams.isNotEmpty()) {
+                            // Filter out past CTs & Exams relative to today
+                            val upcomingCTs = remember(classTests, todayDateStr) {
+                                classTests.filter { (_, ct) ->
+                                    getRemainingDaysText(ct.date, todayDateStr) != "Passed"
+                                }
+                            }
+                            val upcomingExams = remember(exams, todayDateStr) {
+                                exams.filter { (_, exam) ->
+                                    getRemainingDaysText(exam.date, todayDateStr) != "Passed"
+                                }
+                            }
+
+                            val nextCTPair = upcomingCTs.firstOrNull()
+                            val ctSubject = nextCTPair?.first
+                            val ctEntry = nextCTPair?.second
+                            val hasUpcomingCT = nextCTPair != null
+
+                            val nextExamPair = upcomingExams.firstOrNull()
+                            val examSubject = nextExamPair?.first
+                            val examEntry = nextExamPair?.second
+                            val hasUpcomingExam = nextExamPair != null
+
+                            if (hasUpcomingCT && hasUpcomingExam) {
+                                val ctDaysText = getRemainingDaysText(ctEntry!!.date, todayDateStr)
+                                val examDaysText = getRemainingDaysText(examEntry!!.date, todayDateStr)
+
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Min)
+                                    ) {
+                                        // Left Part: CT -> Tapping opens upcoming CTs list popup
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable {
+                                                    showAllCTsDialog = true
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Surface(
+                                                    color = Color(0xFF3D5A80),
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    Text(
+                                                        "CT",
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                        color = Color.White,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = fontSizes.labelSmall.sp
+                                                    )
+                                                }
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = ctDaysText,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            Text(
+                                                text = ctSubject!!.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+
+                                        VerticalDivider(
+                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .padding(vertical = 8.dp)
+                                        )
+
+                                        // Right Part: Exam -> No popup on tap
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Surface(
+                                                    color = Color(0xFFE53935),
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    Text(
+                                                        "Exam",
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                        color = Color.White,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = fontSizes.labelSmall.sp
+                                                    )
+                                                }
+                                                if (examSubject!!.note.isNotBlank()) {
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Surface(
+                                                        color = Color(0xFFFFEBEE),
+                                                        shape = RoundedCornerShape(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = examSubject.note,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = Color(0xFFE53935),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = examSubject!!.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val examTimeText = if (examEntry!!.startTime.isNotBlank() && examEntry.endTime.isNotBlank()) {
+                                                "${examEntry.startTime} - ${examEntry.endTime}"
+                                            } else examEntry.startTime
+                                            val examSubInfo = if (examTimeText.isNotBlank()) "$examDaysText • $examTimeText" else examDaysText
+                                            Text(
+                                                text = examSubInfo,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFFE53935),
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            } else if (hasUpcomingCT) {
+                                val ctDaysText = getRemainingDaysText(ctEntry!!.date, todayDateStr)
+
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            showAllCTsDialog = true
+                                        },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(
+                                            color = Color(0xFF3D5A80),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                "CT",
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = fontSizes.labelSmall.sp
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = ctSubject!!.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = ctDaysText,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = "View CTs",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            } else if (hasUpcomingExam) {
+                                val examDaysText = getRemainingDaysText(examEntry!!.date, todayDateStr)
+
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFE53935).copy(alpha = 0.3f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        // Left: Exam Tag
+                                        Surface(
+                                            color = Color(0xFFE53935),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                "Exam",
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = fontSizes.labelSmall.sp
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+
+                                        // Column: Row 1 Middle & Right, and Row 2 directly beneath course name
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            // Row 1: Course Name (Middle) + Course Note (Right)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = examSubject!!.name,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (examSubject.note.isNotBlank()) {
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Surface(
+                                                        color = Color(0xFFFFEBEE),
+                                                        shape = RoundedCornerShape(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = examSubject.note,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = Color(0xFFE53935),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            // Row 2 (aligned directly beneath course name): Remaining days • Exam time
+                                            val examTimeText = if (examEntry!!.startTime.isNotBlank() && examEntry.endTime.isNotBlank()) {
+                                                "${examEntry.startTime} - ${examEntry.endTime}"
+                                            } else examEntry.startTime
+                                            val examSubInfo = if (examTimeText.isNotBlank()) "$examDaysText • $examTimeText" else examDaysText
+
+                                            Text(
+                                                text = examSubInfo,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFFE53935),
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+
+                            if (isExamMode && upcomingExams.isNotEmpty()) {
                                 Text(
                                     "Exam Routine",
                                     style = MaterialTheme.typography.headlineSmall,
@@ -527,68 +921,15 @@ fun MainScreen(
                                     modifier = Modifier.padding(bottom = 8.dp)
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    exams.forEach { (subject, exam) ->
+                                    upcomingExams.forEach { (subject, exam) ->
                                         ExamCard(
                                             subject,
                                             exam,
-                                            onDetailsClick = { selectedSubjectDetails = it }
+                                            onDetailsClick = { selectedSubjectDetails = Triple(it, exam.date, false) }
                                         )
                                     }
                                 }
                             } else {
-                                if (showExamNotification) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(IntrinsicSize.Max),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            ExamCountdownCard(daysLeft = daysUntilExam)
-                                        }
-                                        if (classTests.isNotEmpty()) {
-                                            Spacer(Modifier.width(8.dp))
-                                            Surface(
-                                                onClick = { showAllCTsDialog = true },
-                                                color = Color(0xFF3D5A80),
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.fillMaxHeight()
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxHeight()
-                                                        .padding(horizontal = 16.dp),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        "CT",
-                                                        color = Color.White,
-                                                        fontWeight = FontWeight.Black,
-                                                        fontSize = fontSizes.bodyLarge.sp
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (classTests.isNotEmpty()) {
-                                        Spacer(Modifier.height(6.dp))
-                                    }
-                                }
-
-                                if (classTests.isNotEmpty()) {
-                                    classTests.take(1).forEach { (subject, ct) ->
-                                        CTCard(
-                                            subject,
-                                            ct,
-                                            allScheduleEntries,
-                                            showViewAll = true,
-                                            onViewAllClick = { showAllCTsDialog = true },
-                                            onDetailsClick = { selectedSubjectDetails = it }
-                                        )
-                                    }
-                                    Spacer(Modifier.height(8.dp))
-                                }
-
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.Center
@@ -617,7 +958,7 @@ fun MainScreen(
                                                 currentDay = currentDay,
                                                 classTests = classTests,
                                                 isDailyView = isShortView,
-                                                onDetailsClick = { selectedSubjectDetails = it }
+                                                onDetailsClick = { sub, date -> selectedSubjectDetails = Triple(sub, date, true) }
                                             )
                                         }
                                     }
@@ -626,6 +967,7 @@ fun MainScreen(
                             Spacer(Modifier.height(16.dp))
                         }
                     }
+                    1 -> ManageAssignmentsScreen(viewModel = viewModel)
                     2 -> NotesScreen(
                         notes = notes,
                         onOpenEditor = { note ->
@@ -633,20 +975,51 @@ fun MainScreen(
                             isNoteEditorOpen = true
                         }
                     )
-                    3 -> AboutScreen()
+                    3 -> AboutScreen(viewModel = viewModel)
                 }
             }
         }
+    }
+
+    if (showAddAssignmentDialog) {
+        AddAssignmentDialog(
+            subjects = subjects,
+            onDismiss = { showAddAssignmentDialog = false },
+            onSave = { title, dueDate, priority, courseCode, type, time, note ->
+                viewModel.addAssignment(
+                    AssignmentEntity(
+                        title = title,
+                        dueDate = dueDate,
+                        priority = priority,
+                        courseCode = courseCode,
+                        type = type,
+                        time = time,
+                        note = note
+                    )
+                )
+                showAddAssignmentDialog = false
+            }
+        )
     }
 
     if (showAllCTsDialog) AllCTsDialog(
         classTests = classTests,
         allScheduleEntries = allScheduleEntries,
         onDismiss = { showAllCTsDialog = false },
-        onDetailsClick = { selectedSubjectDetails = it })
-    if (selectedSubjectDetails != null) SubjectDetailsDialog(
-        subject = selectedSubjectDetails!!,
-        onDismiss = { selectedSubjectDetails = null })
+        onDetailsClick = { sub, date -> selectedSubjectDetails = Triple(sub, date, false) })
+
+    if (selectedSubjectDetails != null) {
+        val (subjectToView, dateStr, _) = selectedSubjectDetails!!
+        val isToday = (dateStr == todayDateStr)
+        SubjectDetailsDialog(
+            subject = subjectToView,
+            viewModel = viewModel,
+            isToday = isToday,
+            classTestsForSubject = emptyList(),
+            allScheduleEntries = allScheduleEntries,
+            onDismiss = { selectedSubjectDetails = null }
+        )
+    }
     if (showCTConfirmation != null) CTConfirmationDialog(
         subjectAndCT = showCTConfirmation!!,
         viewModel = viewModel,
@@ -1081,18 +1454,18 @@ fun NoteEditorScreen(
 }
 
 @Composable
-fun AboutScreen() {
+fun AboutScreen(viewModel: ScheduleViewModel) {
     val context = LocalContext.current
     val themeManager = remember { ThemeManager.getInstance(context) }
     var themeSettings by remember { mutableStateOf(themeManager.getSettings()) }
 
-    var showModeDialog by remember { mutableStateOf(false) }
-    var showStyleDialog by remember { mutableStateOf(false) }
+    var showDeveloperDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showImportExportDialog by remember { mutableStateOf(false) }
     var showVersionDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
 
-    val modeLabels =
-        mapOf("SYSTEM" to "System Default", "DARK" to "Dark Mode", "WHITE" to "White Mode")
+    val modeLabels = mapOf("SYSTEM" to "System Default", "DARK" to "Dark Mode", "WHITE" to "White Mode")
     val styleLabels = mapOf(
         "MATERIAL3" to "Material 3",
         "NEUMORPH" to "Realistic Neumorph",
@@ -1104,21 +1477,22 @@ fun AboutScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 20.dp)
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // 1. Header: Logo, App Name, Version 5.6
         Surface(
             color = Color.White,
             shape = CircleShape,
             shadowElevation = 4.dp
         ) {
-            Box(modifier = Modifier.padding(12.dp)) {
+            Box(modifier = Modifier.padding(18.dp)) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_crono_logo),
                     contentDescription = "Crono Logo",
-                    modifier = Modifier.size(68.dp)
+                    modifier = Modifier.size(64.dp)
                 )
             }
         }
@@ -1132,11 +1506,10 @@ fun AboutScreen() {
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
             shape = RoundedCornerShape(20.dp),
-            modifier = Modifier
-                .clickable { showVersionDialog = true }
+            modifier = Modifier.clickable { showVersionDialog = true }
         ) {
             Text(
-                text = "Version 4.0 • Tap for What's New",
+                text = "Version 5.6 • Tap for What's New",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.Bold,
@@ -1144,168 +1517,15 @@ fun AboutScreen() {
             )
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "A modern, intuitive academic schedule and routine manager for students.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
+        Spacer(Modifier.height(4.dp))
 
-        // Developer Profile Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "Developer Profile",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Monayem Hossain",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Android Developer, Web Developer & CSE Student",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        // 2. Slim Action & Navigation Cards
 
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val intent = Intent(
-                                Intent.ACTION_VIEW,
-                                "https://github.com/Monayem-Hossain/Crono-App".toUri()
-                            )
-                            context.startActivity(intent)
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("GitHub", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Button(
-                        onClick = {
-                            val intent = Intent(
-                                Intent.ACTION_VIEW,
-                                "https://www.linkedin.com/in/monayem-hossain-235699243".toUri()
-                            )
-                            context.startActivity(intent)
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("LinkedIn", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        val intent = Intent(
-                            Intent.ACTION_SENDTO,
-                            "mailto:monayamhossain2018@gmail.com?subject=Contact%20Crono%20Developer".toUri()
-                        )
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Contact Developer", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-
-        // Support & Feedback Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "Support & Feedback",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                OutlinedButton(
-                    onClick = {
-                        val intent = Intent(
-                            Intent.ACTION_SENDTO,
-                            "mailto:monayamhossain2018@gmail.com?subject=Bug%20Report%20/%20Feature%20Request%20-%20Crono%20v4.0".toUri()
-                        )
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Report a Bug / Request Feature")
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        val sendIntent = Intent().apply {
-                            action = Intent.ACTION_SEND
-                            putExtra(
-                                Intent.EXTRA_TEXT,
-                                "Check out Crono v4.0 - A modern academic schedule and routine manager for students! GitHub: https://github.com/Monayem-Hossain/Crono-App"
-                            )
-                            type = "text/plain"
-                        }
-                        context.startActivity(Intent.createChooser(sendIntent, "Share Crono App"))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Share App")
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        val intent = Intent(
-                            Intent.ACTION_VIEW,
-                            "https://github.com/Monayem-Hossain/Crono-App".toUri()
-                        )
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Rate / Star on GitHub")
-                }
-            }
-        }
-
-        // Card 1: Theme Mode Selection
+        // Card 1: Developer Profile Card
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { showModeDialog = true },
+                .clickable { showDeveloperDialog = true },
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(14.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -1313,37 +1533,41 @@ fun AboutScreen() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = "Developer Profile",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Theme Mode",
+                        text = "Developer Profile & Support",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = modeLabels[themeSettings.mode] ?: "System Default",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 2.dp)
+                        text = "Monayem Hossain • GitHub, Mail, Support & Feedback",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Change Mode",
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
 
-        // Card 2: Theme Style Selection
+        // Card 2: Theme Customization Card
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { showStyleDialog = true },
+                .clickable { showThemeDialog = true },
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(14.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -1351,76 +1575,161 @@ fun AboutScreen() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "Theme Settings",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Theme Style",
+                        text = "Theme Customization",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = styleLabels[themeSettings.themeStyle] ?: "Material 3",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 2.dp)
+                        text = "Mode: ${modeLabels[themeSettings.mode] ?: "System"} • Style: ${styleLabels[themeSettings.themeStyle] ?: "Material 3"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Change Style",
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
 
-        // Legal & Technical Footer Card
+        // Card 3: Import / Export Card
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showImportExportDialog = true },
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            shape = RoundedCornerShape(14.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Import Export",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Import / Export Data",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "Backup, restore & section schedule JSON import",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+
+        // Card 4: Privacy Policy & Legal Info Card
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { showPrivacyDialog = true },
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
-                    alpha = 0.3f
-                )
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
             ),
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(14.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Privacy Policy & Legal Info",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = "Privacy Policy",
+                    tint = MaterialTheme.colorScheme.primary
                 )
-                Text(
-                    text = "Built with Kotlin, Jetpack Compose & Material 3",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Privacy Policy & Legal Info",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "100% Local encrypted database • License & Notices",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
     }
 
+    if (showDeveloperDialog) {
+        DeveloperProfileDialog(
+            onDismiss = { showDeveloperDialog = false }
+        )
+    }
+
+    if (showThemeDialog) {
+        ThemeCustomizationDialog(
+            themeSettings = themeSettings,
+            themeManager = themeManager,
+            onDismiss = {
+                themeSettings = themeManager.getSettings()
+                showThemeDialog = false
+            }
+        )
+    }
+
+    if (showImportExportDialog) {
+        ImportExportDialog(
+            viewModel = viewModel,
+            onDismiss = { showImportExportDialog = false }
+        )
+    }
+
     if (showVersionDialog) {
         AlertDialog(
             onDismissRequest = { showVersionDialog = false },
-            title = { Text("What's New in Crono v4.0") },
+            title = { Text("What's New in Crono v5.6") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("• Build Number: 400 (Stable Release)")
-                    Text("• Release Date: May 2024")
-                    Text("• Added 5 unique theme styles (Material 3, Neumorph, Minimal, Cyberpunk, Paper)")
-                    Text("• Added support for Dark & White modes across all themes")
-                    Text("• Enhanced Developer Profile & Support links")
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    Text("• App version updated to 5.6 with major redesigns & dual-format JSON support.", fontWeight = FontWeight.Bold)
+                    Text("• Redesigned About page with slim navigation cards for Developer Profile, Theme Customization, Import/Export, and Legal Notices.")
+                    Text("• Dual-Format JSON Import/Export: Backup full app data, or import section schedule JSONs (auto-mapping section notes and schedule entries).")
+                    Text("• Compact two-row Exam card layout with remaining days countdown (3d, 1d, Today) and exam time.")
+                    Text("• True last-selected schedule mode persistence across app launches.")
+                    Text("• Daily attendance once-per-day persistence with auto-resetting.")
                 }
             },
             confirmButton = {
@@ -1434,9 +1743,18 @@ fun AboutScreen() {
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
-            title = { Text("Privacy Policy") },
+            title = { Text("Privacy Policy & Legal Info") },
             text = {
-                Text("All your schedules, notes, and academic data are stored 100% locally on your device in an encrypted Room database. No personal data is collected, tracked, or uploaded to any external servers.")
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    Text("100% Local Data Privacy", fontWeight = FontWeight.Bold)
+                    Text("All schedules, courses, class tests, exams, tasks, and notes are stored 100% locally on your device in an encrypted Room database. No personal data is collected, tracked, or transmitted to external servers.")
+                    HorizontalDivider()
+                    Text("Open Source & Licenses", fontWeight = FontWeight.Bold)
+                    Text("Built with Kotlin, Jetpack Compose, Material 3, and Android Jetpack Room under open-source software practices.")
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showPrivacyDialog = false }) {
@@ -1445,92 +1763,474 @@ fun AboutScreen() {
             }
         )
     }
+}
 
-    if (showModeDialog) {
-        AlertDialog(
-            onDismissRequest = { showModeDialog = false },
-            title = { Text("Select Theme Mode") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(
-                        "SYSTEM" to "System Default",
-                        "DARK" to "Dark Mode",
-                        "WHITE" to "White Mode"
-                    ).forEach { (key, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    themeManager.saveMode(key)
-                                    themeSettings = themeSettings.copy(mode = key)
-                                    showModeDialog = false
-                                }
-                                .padding(vertical = 10.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = themeSettings.mode == key,
-                                onClick = {
-                                    themeManager.saveMode(key)
-                                    themeSettings = themeSettings.copy(mode = key)
-                                    showModeDialog = false
-                                }
+@Composable
+fun DeveloperProfileDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Developer Profile & Support") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Monayem Hossain",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Android Developer, Web Developer & CSE Student",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                HorizontalDivider()
+
+                Text("Connect & Links:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, "https://github.com/Monayem-Hossain/Crono-App".toUri())
+                            context.startActivity(intent)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("GitHub")
+                    }
+                    Button(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, "https://www.linkedin.com/in/monayem-hossain-235699243".toUri())
+                            context.startActivity(intent)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("LinkedIn")
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_SENDTO, "mailto:monayamhossain2018@gmail.com?subject=Contact%20Crono%20Developer".toUri())
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Email Developer")
+                }
+
+                HorizontalDivider()
+
+                Text("Support & Feedback:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(
+                            Intent.ACTION_SENDTO,
+                            "mailto:monayamhossain2018@gmail.com?subject=Bug%20Report%20/%20Feature%20Request%20-%20Crono%20App".toUri()
+                        )
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Report Bug / Feature Request")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val sendIntent = Intent().apply {
+                            action = Intent.ACTION_SEND
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Check out Crono - A modern academic schedule and routine manager for students! GitHub: https://github.com/Monayem-Hossain/Crono-App"
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                            type = "text/plain"
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Share Crono App"))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Share App")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, "https://github.com/Monayem-Hossain/Crono-App".toUri())
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Star / Rate on GitHub")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+@Composable
+fun ThemeCustomizationDialog(
+    themeSettings: ThemeSettings,
+    themeManager: ThemeManager,
+    onDismiss: () -> Unit
+) {
+    var selectedMode by remember { mutableStateOf(themeSettings.mode) }
+    var selectedStyle by remember { mutableStateOf(themeSettings.themeStyle) }
+
+    val modeOptions = listOf(
+        "SYSTEM" to "System Default",
+        "DARK" to "Dark Mode",
+        "WHITE" to "White Mode"
+    )
+
+    val styleOptions = listOf(
+        "MATERIAL3" to "Material 3",
+        "NEUMORPH" to "Realistic Neumorph",
+        "MINIMAL_COUNTDOWN" to "Minimal Countdown",
+        "CYBERPUNK" to "Cyberpunk Neon",
+        "CLASSIC_PAPER" to "Classic Paper"
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Theme Customization") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text("Theme Mode:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                modeOptions.forEach { (modeKey, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedMode = modeKey
+                                themeManager.saveMode(modeKey)
+                            }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        RadioButton(
+                            selected = (selectedMode == modeKey),
+                            onClick = {
+                                selectedMode = modeKey
+                                themeManager.saveMode(modeKey)
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                HorizontalDivider()
+
+                Text("Theme Palette Style:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                styleOptions.forEach { (styleKey, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedStyle = styleKey
+                                themeManager.saveThemeStyle(styleKey)
+                            }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        RadioButton(
+                            selected = (selectedStyle == styleKey),
+                            onClick = {
+                                selectedStyle = styleKey
+                                themeManager.saveThemeStyle(styleKey)
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Done")
+            }
+        }
+    )
+}
+
+@Composable
+fun ImportExportDialog(
+    viewModel: ScheduleViewModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val fontSizes = LocalFontSizes.current
+    val clipboardManager = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val subjects by viewModel.subjects.collectAsState()
+    val allScheduleEntries by viewModel.allScheduleEntries.collectAsState()
+    val exams by viewModel.allExamEntries.collectAsState()
+    val classTests by viewModel.allClassTestEntries.collectAsState()
+    val assignments by viewModel.assignments.collectAsState()
+    val notes by viewModel.allNotes.collectAsState()
+    val schedule by viewModel.schedule.collectAsState()
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var generatedJsonText by remember { mutableStateOf("") }
+    var importJsonText by remember { mutableStateOf("") }
+    var isProcessing by remember { mutableStateOf(false) }
+    var showConfirmImportDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedTab, subjects, allScheduleEntries, exams, classTests, assignments, notes) {
+        if (selectedTab == 0) {
+            generatedJsonText = JsonImportExportManager.createBackupJson(
+                subjects = subjects,
+                allEntries = allScheduleEntries,
+                exams = exams,
+                classTests = classTests,
+                assignments = assignments,
+                notes = notes
+            )
+        }
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let {
+            try {
+                val inputStream = context.contentResolver.openInputStream(it)
+                val text = inputStream?.bufferedReader()?.use { reader -> reader.readText() } ?: ""
+                importJsonText = text
+                Toast.makeText(context, "Loaded JSON file successfully!", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Error loading file: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Data Import & Export",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    listOf("Export Data", "Import Data").forEachIndexed { index, label ->
+                        val selected = selectedTab == index
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .clickable { selectedTab = index }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                label,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = fontSizes.bodySmall.sp
+                            )
                         }
                     }
                 }
-            },
+
+                if (selectedTab == 0) {
+                    Text(
+                        text = "Serialize app data (schedules, courses, CTs, exams, tasks, notes) into a JSON backup:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = generatedJsonText,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Exported Backup JSON") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        textStyle = MaterialTheme.typography.labelSmall
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(generatedJsonText))
+                                Toast.makeText(context, "Backup JSON copied to clipboard!", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Copy JSON", fontSize = fontSizes.labelSmall.sp)
+                        }
+
+                        Button(
+                            onClick = {
+                                val sendIntent = Intent().apply {
+                                    action = Intent.ACTION_SEND
+                                    putExtra(Intent.EXTRA_TEXT, generatedJsonText)
+                                    type = "text/plain"
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Export Crono Backup (JSON)"))
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Share / Save", fontSize = fontSizes.labelSmall.sp)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Paste a JSON string or load a .json file. Supports both Full Backup JSON and Section Schedule JSON:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedButton(
+                        onClick = { filePickerLauncher.launch("application/json") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Load .json File", fontSize = fontSizes.bodySmall.sp)
+                    }
+
+                    OutlinedTextField(
+                        value = importJsonText,
+                        onValueChange = { importJsonText = it },
+                        label = { Text("Paste JSON Text Here") },
+                        placeholder = { Text("{\"version\": \"5.6\", ...} or {\"section_62_D\": ...}") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        textStyle = MaterialTheme.typography.labelSmall
+                    )
+
+                    Button(
+                        onClick = {
+                            if (importJsonText.isBlank()) {
+                                Toast.makeText(context, "Please paste or load JSON first.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                val isFullBackup = importJsonText.contains("\"version\"") || importJsonText.contains("\"subjects\"")
+                                if (isFullBackup) {
+                                    showConfirmImportDialog = true
+                                } else {
+                                    executeImport(
+                                        importJsonText = importJsonText,
+                                        viewModel = viewModel,
+                                        scheduleId = schedule?.id ?: 1,
+                                        context = context,
+                                        coroutineScope = coroutineScope,
+                                        onSuccess = { onDismiss() }
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !isProcessing && importJsonText.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Import & Apply", fontSize = fontSizes.bodySmall.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+
+    if (showConfirmImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showConfirmImportDialog = false },
+            title = { Text("Confirm Full Backup Import") },
+            text = { Text("Importing a full backup will restore courses, schedule entries, tasks, and notes into your app. Proceed?") },
             confirmButton = {
-                TextButton(onClick = { showModeDialog = false }) {
+                Button(
+                    onClick = {
+                        showConfirmImportDialog = false
+                        executeImport(
+                            importJsonText = importJsonText,
+                            viewModel = viewModel,
+                            scheduleId = schedule?.id ?: 1,
+                            context = context,
+                            coroutineScope = coroutineScope,
+                            onSuccess = { onDismiss() }
+                        )
+                    }
+                ) {
+                    Text("Confirm Import")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmImportDialog = false }) {
                     Text("Cancel")
                 }
             }
         )
     }
+}
 
-    if (showStyleDialog) {
-        AlertDialog(
-            onDismissRequest = { showStyleDialog = false },
-            title = { Text("Select Theme Style") },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) {
-                    styleLabels.forEach { (key, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    themeManager.saveThemeStyle(key)
-                                    themeSettings = themeSettings.copy(themeStyle = key)
-                                    showStyleDialog = false
-                                }
-                                .padding(vertical = 10.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = themeSettings.themeStyle == key,
-                                onClick = {
-                                    themeManager.saveThemeStyle(key)
-                                    themeSettings = themeSettings.copy(themeStyle = key)
-                                    showStyleDialog = false
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showStyleDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+private fun executeImport(
+    importJsonText: String,
+    viewModel: ScheduleViewModel,
+    scheduleId: Int,
+    context: Context,
+    coroutineScope: CoroutineScope,
+    onSuccess: () -> Unit
+) {
+    coroutineScope.launch {
+        val result = JsonImportExportManager.processImportJson(
+            jsonString = importJsonText,
+            viewModel = viewModel,
+            currentScheduleId = scheduleId
         )
+        when (result) {
+            is JsonImportExportManager.ImportResult.FullBackupSuccess -> {
+                Toast.makeText(context, "Backup Restored! ${result.countSummary}", Toast.LENGTH_LONG).show()
+                onSuccess()
+            }
+            is JsonImportExportManager.ImportResult.SectionScheduleSuccess -> {
+                Toast.makeText(
+                    context,
+                    "Section '${result.sectionName}' Imported! (${result.coursesImported} courses, ${result.entriesImported} routine entries)",
+                    Toast.LENGTH_LONG
+                ).show()
+                onSuccess()
+            }
+            is JsonImportExportManager.ImportResult.Error -> {
+                Toast.makeText(context, "Import Error: ${result.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 }
 
@@ -1646,7 +2346,7 @@ fun AllCTsDialog(
     classTests: List<Pair<Subject, ClassTestEntry>>,
     allScheduleEntries: List<ScheduleEntry>,
     onDismiss: () -> Unit,
-    onDetailsClick: (Subject) -> Unit
+    onDetailsClick: (Subject, String) -> Unit
 ) {
     val fontSizes = LocalFontSizes.current
     AlertDialog(
@@ -1666,7 +2366,7 @@ fun AllCTsDialog(
                         subject,
                         ct,
                         allScheduleEntries,
-                        onDetailsClick = { onDetailsClick(it); onDismiss() })
+                        onDetailsClick = { onDetailsClick(it, ct.date); onDismiss() })
                 }
             }
         },
@@ -1807,30 +2507,7 @@ fun CTCard(
     }
 }
 
-@Composable
-fun ExamCountdownCard(daysLeft: Int) {
-    val fontSizes = LocalFontSizes.current
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Default.Warning,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(24.dp)
-            ); Spacer(Modifier.width(12.dp))
-            Text(
-                text = "Exam in $daysLeft days!",
-                fontSize = fontSizes.bodyLarge.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onErrorContainer
-            )
-        }
-    }
-}
+
 
 @Composable
 fun ExamCard(subject: Subject, exam: ExamEntry, onDetailsClick: (Subject) -> Unit) {
@@ -1945,7 +2622,7 @@ fun DayColumn(
     currentDay: String,
     classTests: List<Pair<Subject, ClassTestEntry>>,
     isDailyView: Boolean,
-    onDetailsClick: (Subject) -> Unit
+    onDetailsClick: (Subject, String) -> Unit
 ) {
     val fontSizes = LocalFontSizes.current
     val columnDateStr = remember(day, currentTime) {
@@ -1982,6 +2659,7 @@ fun DayColumn(
                     entry = entry,
                     currentTime = currentTime,
                     currentDay = currentDay,
+                    columnDateStr = columnDateStr,
                     hasCTToday = hasCTOnThisDay,
                     isDailyView = isDailyView,
                     onDetailsClick = onDetailsClick
@@ -1997,9 +2675,10 @@ fun ScheduleCard(
     entry: ScheduleEntry,
     currentTime: Calendar,
     currentDay: String,
+    columnDateStr: String,
     hasCTToday: Boolean,
     isDailyView: Boolean,
-    onDetailsClick: (Subject) -> Unit
+    onDetailsClick: (Subject, String) -> Unit
 ) {
     val fontSizes = LocalFontSizes.current
     val isRunning = entry.dayOfWeek.equals(
@@ -2013,7 +2692,7 @@ fun ScheduleCard(
         colors = CardDefaults.cardColors(containerColor = color),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onDetailsClick(subject) }) {
+            .clickable { onDetailsClick(subject, columnDateStr) }) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
@@ -2027,11 +2706,13 @@ fun ScheduleCard(
                     color = contentColor,
                     fontSize = fontSizes.titleMedium.sp
                 )
-                Text(
-                    "Room: ${entry.roomNumber}",
-                    color = contentColor.copy(alpha = 0.8f),
-                    fontSize = fontSizes.bodyMedium.sp
-                )
+                if (entry.roomNumber.isNotBlank()) {
+                    Text(
+                        "Room: ${entry.roomNumber}",
+                        color = contentColor.copy(alpha = 0.8f),
+                        fontSize = fontSizes.bodyMedium.sp
+                    )
+                }
             }
             Column(
                 modifier = Modifier.align(Alignment.TopEnd),
@@ -2111,26 +2792,71 @@ fun SegmentedButton(isShortView: Boolean, onToggle: (Boolean) -> Unit) {
     }
 }
 
+fun getRemainingDaysText(dateStr: String, todayDateStr: String): String {
+    if (dateStr.trim() == todayDateStr.trim()) return "Today"
+    return try {
+        val sdf = SimpleDateFormat("dd-MM-yyyy", Locale.US)
+        val targetDate = sdf.parse(dateStr.trim())!!
+        val todayDate = sdf.parse(todayDateStr.trim())!!
+        val diffDays = ((targetDate.time - todayDate.time) / (1000 * 60 * 60 * 24)).toInt()
+        if (diffDays == 0) "Today"
+        else if (diffDays > 0) "${diffDays}d"
+        else "Passed"
+    } catch (_: Exception) {
+        "Today"
+    }
+}
+
 @Composable
-fun SubjectDetailsDialog(subject: Subject, onDismiss: () -> Unit) {
+fun SubjectDetailsDialog(
+    subject: Subject,
+    viewModel: ScheduleViewModel,
+    isToday: Boolean,
+    classTestsForSubject: List<Pair<Subject, ClassTestEntry>> = emptyList(),
+    allScheduleEntries: List<ScheduleEntry> = emptyList(),
+    onDismiss: () -> Unit
+) {
     val fontSizes = LocalFontSizes.current
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(subject.name, fontSize = fontSizes.titleMedium.sp) },
+        title = { Text(subject.name, fontSize = fontSizes.titleMedium.sp, fontWeight = FontWeight.Bold) },
         text = {
-            Text(
-                "Code: ${subject.code}\nInstructor: ${subject.instructor}",
-                fontSize = fontSizes.bodyMedium.sp
-            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text("Code: ${subject.code}", fontSize = fontSizes.bodyMedium.sp)
+                if (subject.instructor.isNotBlank()) {
+                    Text("Instructor: ${subject.instructor}", fontSize = fontSizes.bodyMedium.sp)
+                }
+                if (subject.roomNumber.isNotBlank()) {
+                    Text("Room: ${subject.roomNumber}", fontSize = fontSizes.bodyMedium.sp)
+                }
+                if (subject.note.isNotBlank()) {
+                    Text("Note / Tag: ${subject.note}", fontSize = fontSizes.bodyMedium.sp, color = MaterialTheme.colorScheme.primary)
+                }
+
+                if (classTestsForSubject.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Upcoming Class Tests:", fontWeight = FontWeight.Bold, fontSize = fontSizes.bodyMedium.sp)
+                    classTestsForSubject.forEach { (sub, ct) ->
+                        CTCard(
+                            subject = sub,
+                            ct = ct,
+                            allScheduleEntries = allScheduleEntries,
+                            onDetailsClick = {}
+                        )
+                    }
+                }
+            }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(
-                    "OK",
-                    fontSize = fontSizes.bodyMedium.sp
-                )
+                Text("Close")
             }
-        })
+        }
+    )
 }
 
 fun isCurrentTimeInRange(startStr: String, endStr: String, currentTime: Calendar): Boolean =

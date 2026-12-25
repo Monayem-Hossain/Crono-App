@@ -23,5 +23,8 @@ data class Subject(
     val code: String,
     val color: Int,
     val instructor: String = "",
-    val note: String = ""
+    val roomNumber: String = "",
+    val note: String = "",
+    val presentCount: Int = 0,
+    val absentCount: Int = 0
 )

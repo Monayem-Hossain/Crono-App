@@ -6,8 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [Schedule::class, Subject::class, ScheduleEntry::class, ExamEntry::class, ClassTestEntry::class, NoteEntity::class],
-    version = 6,
+    entities = [Schedule::class, Subject::class, ScheduleEntry::class, ExamEntry::class, ClassTestEntry::class, NoteEntity::class, AssignmentEntity::class],
+    version = 11,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,7 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "crono_database"
                 )
-                    .fallbackToDestructiveMigration(false)
+                    .fallbackToDestructiveMigration(true)
                     .build()
                 INSTANCE = instance
                 instance

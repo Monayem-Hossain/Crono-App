@@ -3,6 +3,7 @@ package com.monayem.crono.ui.schedule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.monayem.crono.data.AssignmentEntity
 import com.monayem.crono.data.ClassTestEntry
 import com.monayem.crono.data.ExamEntry
 import com.monayem.crono.data.NoteEntity
@@ -60,6 +61,12 @@ class ScheduleViewModel(private val dao: ScheduleDao) : ViewModel() {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allScheduleEntries: StateFlow<List<ScheduleEntry>> = dao.getAllScheduleEntries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allExamEntries: StateFlow<List<ExamEntry>> = dao.getAllExamEntries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allClassTestEntries: StateFlow<List<ClassTestEntry>> = dao.getAllClassTestEntries()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val scheduleByDay: StateFlow<Map<String, List<Triple<String, Subject, ScheduleEntry>>>> =
@@ -127,6 +134,9 @@ class ScheduleViewModel(private val dao: ScheduleDao) : ViewModel() {
     val allNotes: StateFlow<List<NoteEntity>> = dao.getAllNotes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val assignments: StateFlow<List<AssignmentEntity>> = dao.getAllAssignments()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     fun addSchedule(scheduleName: String) =
         viewModelScope.launch { dao.insertSchedule(Schedule(scheduleName = scheduleName)) }
 
@@ -135,7 +145,8 @@ class ScheduleViewModel(private val dao: ScheduleDao) : ViewModel() {
         name: String,
         code: String,
         color: Int,
-        instructor: String,
+        instructor: String = "",
+        roomNumber: String = "",
         note: String = ""
     ) = viewModelScope.launch {
         dao.insertSubject(
@@ -145,6 +156,7 @@ class ScheduleViewModel(private val dao: ScheduleDao) : ViewModel() {
                 code = code,
                 color = color,
                 instructor = instructor,
+                roomNumber = roomNumber,
                 note = note
             )
         )
@@ -176,6 +188,19 @@ class ScheduleViewModel(private val dao: ScheduleDao) : ViewModel() {
     fun addNote(note: NoteEntity) = viewModelScope.launch { dao.insertNote(note) }
     fun updateNote(note: NoteEntity) = viewModelScope.launch { dao.updateNote(note) }
     fun deleteNote(note: NoteEntity) = viewModelScope.launch { dao.deleteNote(note) }
+
+    fun addAssignment(assignment: AssignmentEntity) = viewModelScope.launch { dao.insertAssignment(assignment) }
+    fun updateAssignment(assignment: AssignmentEntity) = viewModelScope.launch { dao.updateAssignment(assignment) }
+    fun deleteAssignment(assignment: AssignmentEntity) = viewModelScope.launch { dao.deleteAssignment(assignment) }
+    fun toggleAssignmentComplete(assignment: AssignmentEntity) = viewModelScope.launch {
+        dao.updateAssignment(assignment.copy(isCompleted = !assignment.isCompleted))
+    }
+
+    suspend fun insertSubjectSync(subject: Subject): Long = dao.insertSubject(subject)
+    suspend fun updateSubjectSync(subject: Subject) = dao.updateSubject(subject)
+    suspend fun getSubjectsSync(scheduleId: Int): List<Subject> = dao.getSubjectsSync(scheduleId)
+    suspend fun getAllScheduleEntriesSync(): List<ScheduleEntry> = dao.getAllScheduleEntriesSync()
+    suspend fun addScheduleEntrySync(entry: ScheduleEntry) = dao.insertScheduleEntry(entry)
 }
 
 class ScheduleViewModelFactory(private val dao: ScheduleDao) : ViewModelProvider.Factory {
